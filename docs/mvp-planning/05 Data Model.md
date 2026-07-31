@@ -201,6 +201,53 @@ Example:
 - plaster ka kaam
 - plaster complete hua
 
+### client_activity_learnings
+
+Stores activity terms learned from real client usage.
+
+Purpose:
+
+- preserve unknown activity phrases instead of losing them
+- allow each client to build its own activity vocabulary
+- keep AI/web suggestions separate from approved master data
+
+Important fields:
+
+- company_id
+- project_id
+- original_user_text
+- unknown_activity_phrase
+- suggested_activity_label
+- suggested_trade
+- suggested_primary_uom
+- suggested_synonyms
+- suggestion_source: AI, web, admin, user
+- confidence
+- status: pending, approved_for_client, rejected, promoted_candidate, promoted_global
+- reviewed_by
+- reviewed_at
+
+### global_activity_promotion_candidates
+
+Stores client-learned activity terms that may deserve promotion into the main Cognos master.
+
+Important fields:
+
+- normalized_phrase
+- suggested_global_activity_label
+- client_count
+- occurrence_count
+- example_messages
+- suggested_uom
+- suggested_trade
+- status: pending_review, approved, rejected
+- reviewed_by
+- reviewed_at
+
+Rule:
+
+Client-specific learning can be applied after client approval. Global master updates require platform-admin review.
+
 ### units
 
 Stores measurement units.

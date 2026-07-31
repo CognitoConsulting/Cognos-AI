@@ -215,6 +215,7 @@ Current parser behavior:
 - detects irrelevant/offensive messages
 - extracts basic quantity, unit, material, activity, trade counts, and location where possible
 - recognizes common construction terms such as slab casting, RCC, shuttering, bar bending, blockwork, TMT, rebar, and saria
+- includes a default construction activity/UOM vocabulary derived from the DPR master workbook, including aliases such as `m2`, `m3`, `rm`, `DB fixing`, `gypsum board wall`, `floor screed`, and `water supply pipes`
 - treats casting/pouring as concrete work where relevant
 - extracts footing, column, wall, beam, and slab counts where possible
 - calculates concrete volume when a concrete item count and dimensions are provided, for example `3 footings size 2m x 2m x 0.45m`

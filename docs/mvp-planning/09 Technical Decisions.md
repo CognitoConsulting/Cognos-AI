@@ -203,3 +203,23 @@ The assistant identifies inbound WhatsApp users by phone number.
 To avoid routing a site update to the wrong company or project, one WhatsApp phone number should map to one platform user.
 
 If a real person works across multiple companies later, that should be handled deliberately with cross-company membership rules, not accidental duplicate phone records.
+
+## Decision 17: Activity learning should be human-approved
+
+Reason:
+
+The assistant will encounter real site language that is not present in the default master or a client's uploaded project knowledgebase.
+
+The system should learn from this, but AI/web suggestions must not directly become official master data without review.
+
+Rules:
+
+- client project/company knowledgebase is checked first
+- if no activity match is found, AI may suggest a definition, trade, UOM, and synonyms
+- web lookup may be used as supporting evidence where configured
+- user or company admin confirmation is required before adding the term to that client's master
+- repeated usage across multiple clients should create a global-master promotion candidate
+- platform admin approval is required before updating the default Cognos master
+- client-specific aliases should remain client-specific unless promoted
+
+This protects reporting accuracy while still allowing the product to improve from field usage.
