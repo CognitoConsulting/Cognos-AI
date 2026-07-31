@@ -19,6 +19,14 @@ from app.models import (
     ProjectUser,
     User,
 )
+from app.services.construction_quantity import (
+    calculate_concrete_volume,
+    calculation_to_extracted_data,
+    extract_dimensions_m,
+    extract_work_item_count,
+    extract_work_item_type,
+    format_calculation_summary,
+)
 
 
 AFFIRMATIVE_REPLIES = {
@@ -60,6 +68,20 @@ CORRECTION_FIELD_TERMS = {
     "trade",
     "worker",
     "workers",
+    "dimension",
+    "dimensions",
+    "dims",
+    "size",
+    "footing",
+    "footings",
+    "column",
+    "columns",
+    "wall",
+    "walls",
+    "beam",
+    "beams",
+    "slab",
+    "slabs",
     "mason",
     "helper",
     "labour",
@@ -126,6 +148,8 @@ ACTIVITY_TERMS = {
     "tiling",
     "excavation",
     "concreting",
+    "concrete pour",
+    "concrete pouring",
     "rcc",
     "rcc work",
     "shuttering",
@@ -133,6 +157,10 @@ ACTIVITY_TERMS = {
     "form work",
     "slab casting",
     "slab",
+    "footing casting",
+    "column casting",
+    "wall casting",
+    "beam casting",
     "steel fixing",
 }
 
@@ -239,6 +267,7 @@ def apply_missing_information_reply(
         pending_state.pending_intent,
         pending_state.missing_fields or [],
         missing_information_text,
+        pending_data,
     )
     pending_state.last_user_message = missing_information_text
     pending_state.updated_at = datetime.utcnow()
@@ -437,12 +466,14 @@ def _extract_missing_information(
     intent: str,
     missing_fields: list[str],
     message_text: str | None,
+    pending_data: dict | None = None,
 ) -> dict:
     text = (message_text or "").strip()
     lowered = text.lower()
     if not text:
         return {}
 
+    pending_data = pending_data or {}
     supplied: dict = {}
     quantity, unit = _extract_quantity_and_unit(lowered)
     if "quantity" in missing_fields and quantity is not None:
@@ -454,6 +485,22 @@ def _extract_missing_information(
             unit_only = _extract_unit_only(lowered)
             if unit_only:
                 supplied["unit"] = unit_only
+
+    if intent == "progress":
+        work_item_type = extract_work_item_type(lowered)
+        if work_item_type:
+            supplied["work_item_type"] = work_item_type
+            count = extract_work_item_count(lowered, work_item_type)
+            if count is not None:
+                supplied["work_item_count"] = float(count)
+                if "quantity" in missing_fields and "quantity" not in supplied:
+                    supplied["quantity"] = float(count)
+                if not supplied.get("unit"):
+                    supplied["unit"] = "nos"
+
+        dimensions_m = extract_dimensions_m(text)
+        if "dimensions" in missing_fields and dimensions_m:
+            supplied["dimensions_m"] = {key: float(value) for key, value in dimensions_m.items()}
 
     if "location" in missing_fields:
         location = _extract_named_value(text, ["location", "area", "site"])
@@ -483,6 +530,9 @@ def _extract_missing_information(
         if trade_counts:
             supplied["trade_counts"] = trade_counts
 
+    if intent == "progress":
+        supplied = _with_progress_calculation({**pending_data, **supplied}, supplied)
+
     return supplied
 
 
@@ -493,12 +543,44 @@ def _remaining_missing_fields(intent: str, pending_data: dict) -> list[str]:
         "material_received": ["material", "quantity", "unit"],
         "material_issued": ["material", "quantity", "unit"],
     }
+    required_fields = list(required_fields_by_intent.get(intent, []))
+    if intent == "progress" and _progress_requires_dimensions(pending_data):
+        required_fields.append("dimensions")
+
     remaining = []
-    for field in required_fields_by_intent.get(intent, []):
-        value = pending_data.get(field)
+    for field in required_fields:
+        value = (
+            pending_data.get("calculated_quantity") or pending_data.get("dimensions_m")
+            if field == "dimensions"
+            else pending_data.get(field)
+        )
         if value in [None, "", {}, []]:
             remaining.append(field)
     return remaining
+
+
+def _progress_requires_dimensions(pending_data: dict) -> bool:
+    return bool(
+        pending_data.get("work_item_type")
+        and pending_data.get("work_item_count") is not None
+        and pending_data.get("unit") == "nos"
+        and not pending_data.get("calculated_quantity")
+    )
+
+
+def _with_progress_calculation(pending_data: dict, supplied_data: dict) -> dict:
+    work_item_type = pending_data.get("work_item_type")
+    work_item_count = pending_data.get("work_item_count")
+    dimensions_m = pending_data.get("dimensions_m")
+    calculation = calculate_concrete_volume(
+        work_item_type=work_item_type,
+        work_item_count=work_item_count,
+        dimensions_m=dimensions_m,
+    )
+    if not calculation:
+        return supplied_data
+    supplied_data.update(calculation_to_extracted_data(calculation))
+    return supplied_data
 
 
 def _extract_correction(
@@ -536,6 +618,22 @@ def _extract_correction(
         location = _extract_location(text)
     if location:
         correction["location"] = location
+
+    if intent == "progress":
+        work_item_type = extract_work_item_type(lowered)
+        if work_item_type:
+            correction["work_item_type"] = work_item_type
+            count = extract_work_item_count(lowered, work_item_type)
+            if count is not None:
+                correction["work_item_count"] = float(count)
+                correction["quantity"] = float(count)
+                correction["unit"] = "nos"
+
+        dimensions_m = extract_dimensions_m(text)
+        if dimensions_m:
+            correction["dimensions_m"] = {key: float(value) for key, value in dimensions_m.items()}
+
+        correction = _with_progress_calculation({**pending_data, **correction}, correction)
 
     if intent == "manpower":
         trade_counts = _extract_trade_counts(lowered)
@@ -675,16 +773,39 @@ def _extract_material_term(lowered: str) -> str | None:
 def _extract_activity_term(lowered: str) -> str | None:
     activity_aliases = {
         "bar bending": {"bar bending", "barbending"},
+        "beam casting": {"beam casting", "beam cast", "beam concreting", "beam pour", "beam pouring"},
         "blockwork": {"blockwork", "block work", "block masonry"},
         "brickwork": {"brickwork", "brick work", "brick masonry"},
-        "concreting": {"concreting", "concrete", "rcc", "rcc work"},
+        "column casting": {"column casting", "column cast", "column concreting", "column pour", "column pouring"},
+        "concreting": {
+            "casting",
+            "casted",
+            "concrete",
+            "concrete pour",
+            "concrete poured",
+            "concrete pouring",
+            "concreting",
+            "pouring",
+            "rcc",
+            "rcc work",
+        },
         "excavation": {"excavation", "excavating"},
+        "footing casting": {
+            "footing casting",
+            "footing cast",
+            "footing concreting",
+            "footing pour",
+            "footing pouring",
+            "foundation casting",
+            "foundation concreting",
+        },
         "painting": {"painting", "paint work"},
         "plastering": {"plastering", "plaster"},
         "shuttering": {"shuttering", "formwork", "form work"},
-        "slab casting": {"slab casting", "slab cast", "slab concreting", "slab"},
+        "slab casting": {"slab casting", "slab cast", "slab concreting", "slab pour", "slab pouring", "slab"},
         "steel fixing": {"steel fixing", "rebar fixing", "tmt fixing"},
         "tiling": {"tiling", "tile work"},
+        "wall casting": {"wall casting", "wall cast", "wall concreting", "wall pour", "wall pouring"},
         "waterproofing": {"waterproofing", "water proofing"},
     }
     for activity, aliases in activity_aliases.items():
@@ -716,7 +837,7 @@ def _build_missing_information_followup_prompt(
     *,
     understood: dict,
 ) -> str:
-    readable_missing = ", ".join(field.replace("_", " ") for field in remaining_missing)
+    readable_missing = ", ".join(_humanize_missing_field(field) for field in remaining_missing)
     if understood:
         return (
             f"Got it. I still need {readable_missing} for this "
@@ -748,9 +869,19 @@ def _summarize_pending_data(pending_data: dict) -> str:
         quantity = _format_quantity(pending_data.get("quantity"))
         unit = pending_data.get("unit")
         location = pending_data.get("location")
-        return f"Progress: {activity}, {quantity} {unit} at {location}."
+        calculation_summary = format_calculation_summary(pending_data)
+        base_summary = f"Progress: {activity}, {quantity} {unit} at {location}."
+        return f"{base_summary}\n{calculation_summary}" if calculation_summary else base_summary
 
     return "I found the structured details, but they need review before saving."
+
+
+def _humanize_missing_field(field: str) -> str:
+    labels = {
+        "dimensions": "dimensions so I can calculate concrete volume",
+        "trade_counts": "worker count by trade",
+    }
+    return labels.get(field, field.replace("_", " "))
 
 
 def _readable_intent(intent: str) -> str:
@@ -923,6 +1054,10 @@ def _save_state_to_reporting_records(
                 location_text=data.get("location"),
                 quantity=_decimal(data.get("quantity")),
                 unit_symbol=data.get("unit"),
+                calculated_quantity=_optional_decimal(data.get("calculated_quantity")),
+                calculated_unit_symbol=data.get("calculated_unit"),
+                calculation_method=data.get("calculation_method"),
+                calculation_inputs=data.get("calculation_inputs"),
                 work_date=work_date,
                 status="confirmed",
                 original_text=data.get("original_text"),
@@ -1024,6 +1159,12 @@ def _update_stock_balance(
 def _decimal(value) -> Decimal:
     if value is None:
         return Decimal("0")
+    return Decimal(str(value))
+
+
+def _optional_decimal(value) -> Decimal | None:
+    if value is None:
+        return None
     return Decimal(str(value))
 
 

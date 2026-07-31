@@ -23,6 +23,10 @@ class ProgressEntryCreate(BaseModel):
     quantity: Decimal
     unit_id: UUID | None = None
     unit_symbol: str | None = Field(default=None, max_length=40)
+    calculated_quantity: Decimal | None = None
+    calculated_unit_symbol: str | None = Field(default=None, max_length=40)
+    calculation_method: str | None = Field(default=None, max_length=120)
+    calculation_inputs: dict | None = None
     work_date: date
     status: str = "confirmed"
     original_text: str | None = None
@@ -44,6 +48,10 @@ class ProgressEntryRead(ORMBaseModel):
     quantity: Decimal
     unit_id: UUID | None
     unit_symbol: str | None
+    calculated_quantity: Decimal | None
+    calculated_unit_symbol: str | None
+    calculation_method: str | None
+    calculation_inputs: dict | None
     work_date: date
     status: str
     original_text: str | None

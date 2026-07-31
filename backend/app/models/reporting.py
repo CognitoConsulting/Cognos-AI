@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, JSON, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -31,6 +31,10 @@ class ProgressEntry(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
     unit_id: Mapped[UUID | None] = mapped_column(ForeignKey("units.id"), nullable=True)
     unit_symbol: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    calculated_quantity: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    calculated_unit_symbol: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    calculation_method: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    calculation_inputs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     work_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(50), default="confirmed", nullable=False)
     original_text: Mapped[str | None] = mapped_column(Text, nullable=True)

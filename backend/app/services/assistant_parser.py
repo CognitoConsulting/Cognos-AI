@@ -3,6 +3,16 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from app.services.construction_quantity import (
+    calculate_concrete_volume,
+    calculation_to_extracted_data,
+    extract_dimensions_m,
+    extract_work_item_count,
+    extract_work_item_type,
+    format_calculation_summary,
+    looks_like_concrete_work,
+)
+
 
 @dataclass
 class ParsedAssistantMessage:
@@ -26,8 +36,11 @@ OFFENSIVE_TERMS = {
 }
 
 PROGRESS_TERMS = {
+    "casted",
     "completed",
     "complete",
+    "concrete",
+    "concreting",
     "done",
     "hua",
     "kiya",
@@ -35,6 +48,10 @@ PROGRESS_TERMS = {
     "casting",
     "finish",
     "finished",
+    "pour",
+    "poured",
+    "pouring",
+    "rcc",
 }
 
 MANPOWER_TERMS = {
@@ -84,14 +101,37 @@ ACTIVITY_ALIASES = {
     "bar bending": {"bar bending", "barbending"},
     "blockwork": {"blockwork", "block work", "block masonry"},
     "brickwork": {"brickwork", "brick work", "brick masonry"},
-    "concreting": {"concreting", "concrete", "rcc", "rcc work"},
+    "beam casting": {"beam casting", "beam cast", "beam concreting", "beam pour", "beam pouring"},
+    "column casting": {"column casting", "column cast", "column concreting", "column pour", "column pouring"},
+    "concreting": {
+        "casting",
+        "casted",
+        "concrete",
+        "concrete pour",
+        "concrete poured",
+        "concrete pouring",
+        "concreting",
+        "pouring",
+        "rcc",
+        "rcc work",
+    },
     "excavation": {"excavation", "excavating"},
+    "footing casting": {
+        "footing casting",
+        "footing cast",
+        "footing concreting",
+        "footing pour",
+        "footing pouring",
+        "foundation casting",
+        "foundation concreting",
+    },
     "painting": {"painting", "paint work"},
     "plastering": {"plastering", "plaster"},
     "shuttering": {"shuttering", "formwork", "form work"},
-    "slab casting": {"slab casting", "slab cast", "slab concreting", "slab"},
+    "slab casting": {"slab casting", "slab cast", "slab concreting", "slab pour", "slab pouring", "slab"},
     "steel fixing": {"steel fixing", "rebar fixing", "tmt fixing"},
     "tiling": {"tiling", "tile work"},
+    "wall casting": {"wall casting", "wall cast", "wall concreting", "wall pour", "wall pouring"},
     "waterproofing": {"waterproofing", "water proofing"},
 }
 
@@ -193,6 +233,23 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
     quantity, unit = _extract_quantity_and_unit(lowered)
     location = _extract_location(text)
     activity = _extract_activity(text)
+    work_item_type = extract_work_item_type(lowered)
+    work_item_count = extract_work_item_count(lowered, work_item_type)
+    dimensions_m = extract_dimensions_m(text)
+    concrete_calculation = calculate_concrete_volume(
+        work_item_type=work_item_type,
+        work_item_count=work_item_count,
+        dimensions_m=dimensions_m,
+    )
+
+    if work_item_type and looks_like_concrete_work(lowered):
+        activity = activity or f"{work_item_type} casting"
+        if activity == "concreting":
+            activity = f"{work_item_type} casting"
+        if work_item_count is not None and (quantity is None or not unit):
+            quantity = float(work_item_count)
+            unit = "nos"
+
     missing = []
     if not activity:
         missing.append("activity")
@@ -200,6 +257,14 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
         missing.append("quantity")
     if not unit:
         missing.append("unit")
+    if (
+        work_item_type
+        and work_item_count is not None
+        and looks_like_concrete_work(lowered)
+        and not concrete_calculation
+        and unit != "cum"
+    ):
+        missing.append("dimensions")
     if not location:
         missing.append("location")
 
@@ -210,6 +275,15 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
         "location": location,
         "original_text": text,
     }
+    if work_item_type:
+        extracted["work_item_type"] = work_item_type
+    if work_item_count is not None:
+        extracted["work_item_count"] = float(work_item_count)
+    if dimensions_m:
+        extracted["dimensions_m"] = {key: float(value) for key, value in dimensions_m.items()}
+    if concrete_calculation:
+        extracted.update(calculation_to_extracted_data(concrete_calculation))
+
     return ParsedAssistantMessage(
         intent="progress",
         confidence="medium" if missing else "high",
@@ -390,7 +464,9 @@ def _build_summary(title: str, extracted: dict, missing: list[str]) -> str:
         quantity = _format_quantity(extracted.get("quantity"))
         unit = extracted.get("unit")
         location = extracted.get("location")
-        return f"I read this as progress: {activity}, {quantity} {unit} at {location}."
+        calculation_summary = format_calculation_summary(extracted)
+        base_summary = f"I read this as progress: {activity}, {quantity} {unit} at {location}."
+        return f"{base_summary} {calculation_summary}" if calculation_summary else base_summary
 
     if title == "Manpower":
         trade_counts = _format_trade_counts(extracted.get("trade_counts") or {})
@@ -442,5 +518,6 @@ def _humanize_field(field: str) -> str:
         "quantity": "the quantity",
         "trade_counts": "the worker count by trade",
         "unit": "the unit",
+        "dimensions": "the dimensions",
     }
     return labels.get(field, field.replace("_", " "))

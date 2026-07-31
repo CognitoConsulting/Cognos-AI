@@ -295,7 +295,13 @@ def _progress_line(entry: ProgressEntry) -> str:
     quantity = _format_decimal(entry.quantity)
     unit = f" {entry.unit_symbol}" if entry.unit_symbol else ""
     location = entry.location_text or "unspecified location"
-    return f"- {entry.activity_name}: {quantity}{unit} at {location}"
+    calculated_text = ""
+    if entry.calculated_quantity is not None and entry.calculated_unit_symbol:
+        calculated_text = (
+            f" | calculated concrete: {_format_decimal(entry.calculated_quantity)} "
+            f"{entry.calculated_unit_symbol}"
+        )
+    return f"- {entry.activity_name}: {quantity}{unit} at {location}{calculated_text}"
 
 
 def _format_decimal(value: Decimal) -> str:
