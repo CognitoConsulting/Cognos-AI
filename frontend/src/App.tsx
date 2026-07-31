@@ -304,6 +304,17 @@ type ReportingCount = {
 
 type ReportingQueryFilters = Record<string, string | undefined>;
 
+type DashboardTabId =
+  | "dashboard"
+  | "reports"
+  | "projects"
+  | "team"
+  | "knowledgebase"
+  | "summaries"
+  | "whatsapp"
+  | "assistant"
+  | "settings";
+
 type AnalyticsRow = {
   label: string;
   value: string;
@@ -326,16 +337,30 @@ type DashboardAnalytics = {
   attentionItems: AnalyticsRow[];
 };
 
+type WhatsAppWebhookAccepted = {
+  status: string;
+  message_id: string | null;
+  processing_status: string;
+  detail: string;
+};
+
+type AssistantSandboxTurn = {
+  id: string;
+  userLabel: string;
+  userMessage: string;
+  assistantReply: string;
+  processingStatus: string;
+  detail: string;
+  sentAt: string;
+};
+
 const moduleDefinitions = [
   { label: "Dashboard", id: "dashboard" },
+  { label: "Reports", id: "reports" },
   { label: "Projects", id: "projects" },
   { label: "Team", id: "team" },
   { label: "Knowledgebase", id: "knowledgebase" },
-  { label: "Progress", id: "progress" },
-  { label: "Manpower", id: "manpower" },
-  { label: "Materials", id: "materials" },
-  { label: "Images", id: "images" },
-  { label: "Exports", id: "exports" },
+  { label: "Daily Summary", id: "summaries" },
   { label: "WhatsApp", id: "whatsapp" },
   { label: "Assistant", id: "assistant" },
   { label: "Settings", id: "settings" },
@@ -396,6 +421,12 @@ const emptyReportingFilters: ReportingFilters = {
   tradeName: "",
   materialName: "",
   mediaType: "",
+};
+
+const emptyAssistantSandboxForm = {
+  userPhone: "",
+  messageText: "Tower A slab casting 35 cum completed today",
+  providerAccountId: "local-test-account",
 };
 
 const emptyNewUserForm = {
@@ -465,6 +496,7 @@ export function App() {
     useState<ReportingPagination>(emptyReportingPagination);
   const [reportingFilters, setReportingFilters] =
     useState<ReportingFilters>(emptyReportingFilters);
+  const [activeTab, setActiveTab] = useState<DashboardTabId>("dashboard");
   const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>([]);
   const [projectAssignments, setProjectAssignments] = useState<ProjectAssignment[]>([]);
   const [knowledgeUploads, setKnowledgeUploads] = useState<ProjectKnowledgeUpload[]>([]);
@@ -486,6 +518,8 @@ export function App() {
   const [dailySummaryForm, setDailySummaryForm] = useState(emptyDailySummaryForm);
   const [whatsAppProviderForm, setWhatsAppProviderForm] = useState(emptyWhatsAppProviderForm);
   const [aiConfigurationForm, setAiConfigurationForm] = useState(emptyAiConfigurationForm);
+  const [assistantSandboxForm, setAssistantSandboxForm] = useState(emptyAssistantSandboxForm);
+  const [assistantSandboxTurns, setAssistantSandboxTurns] = useState<AssistantSandboxTurn[]>([]);
   const [dailySummaryDate, setDailySummaryDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [loadingMessage, setLoadingMessage] = useState("Loading companies...");
   const [errorMessage, setErrorMessage] = useState("");
@@ -503,6 +537,8 @@ export function App() {
   const [mediaAccessErrorMessage, setMediaAccessErrorMessage] = useState("");
   const [assistantMessage, setAssistantMessage] = useState("");
   const [assistantErrorMessage, setAssistantErrorMessage] = useState("");
+  const [assistantSandboxMessage, setAssistantSandboxMessage] = useState("");
+  const [assistantSandboxErrorMessage, setAssistantSandboxErrorMessage] = useState("");
   const [aiConfigurationMessage, setAiConfigurationMessage] = useState("");
   const [aiConfigurationErrorMessage, setAiConfigurationErrorMessage] = useState("");
 
@@ -724,6 +760,16 @@ export function App() {
     setAiConfigurationErrorMessage("");
   }, [companies, selectedCompanyId]);
 
+  useEffect(() => {
+    const defaultSandboxUser = companyUsers.find((user) => user.is_active) ?? currentUser;
+    if (!assistantSandboxForm.userPhone && defaultSandboxUser?.phone) {
+      setAssistantSandboxForm((form) => ({
+        ...form,
+        userPhone: defaultSandboxUser.phone,
+      }));
+    }
+  }, [assistantSandboxForm.userPhone, companyUsers, currentUser]);
+
   const filteredData = useMemo(
     () => filterReportingData(reportingData, fromDate, toDate),
     [reportingData, fromDate, toDate],
@@ -754,10 +800,20 @@ export function App() {
     () => buildVisibleModules(currentUser, reportingData),
     [currentUser, reportingData],
   );
+  const assistantSandboxUserOptions = useMemo(
+    () => buildAssistantSandboxUserOptions(companyUsers, currentUser),
+    [companyUsers, currentUser],
+  );
   const reportingUserOptions = useMemo(
     () => buildReportingUserOptions(companyUsers, currentUser),
     [companyUsers, currentUser],
   );
+
+  useEffect(() => {
+    if (!visibleModules.some((module) => module.id === activeTab)) {
+      setActiveTab("dashboard");
+    }
+  }, [activeTab, visibleModules]);
 
   function handleLogout() {
     localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
@@ -1143,6 +1199,58 @@ export function App() {
     }
   }
 
+  async function handleSendAssistantSandboxMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompanyId || !assistantSandboxForm.userPhone || !assistantSandboxForm.messageText.trim()) {
+      return;
+    }
+
+    setAssistantSandboxMessage("Sending test message to the assistant...");
+    setAssistantSandboxErrorMessage("");
+    try {
+      const messageId = `sandbox-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const selectedUser = assistantSandboxUserOptions.find(
+        (user) => user.phone === assistantSandboxForm.userPhone,
+      );
+      const accepted = await sendAssistantSandboxWebhook({
+        messageId,
+        phone: assistantSandboxForm.userPhone,
+        messageText: assistantSandboxForm.messageText.trim(),
+        providerAccountId: assistantSandboxForm.providerAccountId.trim() || "local-test-account",
+      });
+      const [{ providerAccounts, messages, voiceNotes }, { parseResults, conversationStates }] =
+        await Promise.all([
+          loadWhatsAppWorkspace(selectedCompanyId, accessToken),
+          loadAssistantAuditWorkspace(selectedCompanyId, accessToken),
+        ]);
+      const assistantReply = findLatestAssistantReply(messages, assistantSandboxForm.userPhone);
+      setWhatsAppProviderAccounts(providerAccounts);
+      setWhatsAppMessages(messages);
+      setVoiceNotes(voiceNotes);
+      setAssistantParseResults(parseResults);
+      setAssistantConversationStates(conversationStates);
+      setAssistantSandboxTurns((turns) => [
+        {
+          id: messageId,
+          userLabel: selectedUser?.label ?? assistantSandboxForm.userPhone,
+          userMessage: assistantSandboxForm.messageText.trim(),
+          assistantReply: assistantReply?.message_text ?? "No assistant reply was logged yet.",
+          processingStatus: accepted.processing_status,
+          detail: accepted.detail,
+          sentAt: new Date().toISOString(),
+        },
+        ...turns,
+      ]);
+      setAssistantSandboxForm((form) => ({ ...form, messageText: "" }));
+      setAssistantSandboxMessage(`Assistant responded with status: ${formatRole(accepted.processing_status)}.`);
+    } catch (error) {
+      setAssistantSandboxMessage("");
+      setAssistantSandboxErrorMessage(
+        error instanceof Error ? error.message : "Could not send the sandbox message.",
+      );
+    }
+  }
+
   async function handleSaveAiConfiguration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCompanyId) {
@@ -1249,9 +1357,14 @@ export function App() {
 
         <nav aria-label="Primary navigation">
           {visibleModules.map((module) => (
-            <a href={`#${module.id}`} key={module.id}>
+            <button
+              type="button"
+              className={activeTab === module.id ? "active" : ""}
+              onClick={() => setActiveTab(module.id)}
+              key={module.id}
+            >
               {module.label}
-            </a>
+            </button>
           ))}
         </nav>
       </aside>
@@ -1346,7 +1459,7 @@ export function App() {
         {loadingMessage ? <p className="status-message">{loadingMessage}</p> : null}
         {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
 
-        {canManageProjects ? (
+        {activeTab === "projects" && canManageProjects ? (
           <ProjectManagementPanel
             projects={projects}
             selectedProject={selectedProject}
@@ -1358,7 +1471,7 @@ export function App() {
           />
         ) : null}
 
-        {canManageTeam ? (
+        {activeTab === "team" && canManageTeam ? (
           <TeamManagementPanel
             users={companyUsers}
             assignments={projectAssignments}
@@ -1374,7 +1487,7 @@ export function App() {
           />
         ) : null}
 
-        {canManageKnowledgebase ? (
+        {activeTab === "knowledgebase" && canManageKnowledgebase ? (
           <KnowledgebaseManagementPanel
             uploads={knowledgeUploads}
             selectedProject={selectedProject}
@@ -1389,7 +1502,7 @@ export function App() {
           />
         ) : null}
 
-        {canManageAiConfiguration ? (
+        {activeTab === "settings" && canManageAiConfiguration ? (
           <AiConfigurationPanel
             selectedCompany={selectedCompany}
             form={aiConfigurationForm}
@@ -1400,7 +1513,7 @@ export function App() {
           />
         ) : null}
 
-        {canManageDailySummary ? (
+        {activeTab === "summaries" && canManageDailySummary ? (
           <DailySummaryManagementPanel
             selectedProject={selectedProject}
             setting={dailySummarySetting}
@@ -1418,7 +1531,7 @@ export function App() {
           />
         ) : null}
 
-        {canViewWhatsAppAudit ? (
+        {activeTab === "whatsapp" && canViewWhatsAppAudit ? (
           <WhatsAppAuditPanel
             providerAccounts={whatsAppProviderAccounts}
             providerForm={whatsAppProviderForm}
@@ -1434,16 +1547,29 @@ export function App() {
           />
         ) : null}
 
-        {canViewAssistantAudit ? (
-          <AssistantAuditPanel
-            parseResults={assistantParseResults}
-            conversationStates={assistantConversationStates}
-            assistantMessage={assistantMessage}
-            assistantErrorMessage={assistantErrorMessage}
-            onRefresh={handleRefreshAssistantAudit}
-          />
+        {activeTab === "assistant" && canViewAssistantAudit ? (
+          <>
+            <AssistantSandboxPanel
+              users={assistantSandboxUserOptions}
+              form={assistantSandboxForm}
+              turns={assistantSandboxTurns}
+              sandboxMessage={assistantSandboxMessage}
+              sandboxErrorMessage={assistantSandboxErrorMessage}
+              onFormChange={setAssistantSandboxForm}
+              onSendMessage={handleSendAssistantSandboxMessage}
+            />
+            <AssistantAuditPanel
+              parseResults={assistantParseResults}
+              conversationStates={assistantConversationStates}
+              assistantMessage={assistantMessage}
+              assistantErrorMessage={assistantErrorMessage}
+              onRefresh={handleRefreshAssistantAudit}
+            />
+          </>
         ) : null}
 
+        {activeTab === "dashboard" ? (
+          <>
         <section className="section-heading reporting-heading" id="dashboard">
           <div>
             <p className="eyebrow">Reporting workspace</p>
@@ -1461,6 +1587,11 @@ export function App() {
           </div>
         </section>
 
+          </>
+        ) : null}
+
+        {activeTab === "reports" ? (
+          <>
         <section className="info-banner" aria-label="Reporting data limit notice">
           <div>
             <strong>Showing {REPORTING_PAGE_LIMIT} records per reporting page.</strong>
@@ -1478,6 +1609,11 @@ export function App() {
           onClear={handleClearReportingFilters}
         />
 
+          </>
+        ) : null}
+
+        {activeTab === "dashboard" ? (
+          <>
         <section className="card-grid" aria-label="Summary cards">
           {summaryCards.map((card) => (
             <article className={`summary-card ${card.tone}`} key={card.label}>
@@ -1518,7 +1654,7 @@ export function App() {
         </section>
 
         <section className="dashboard-grid">
-          <article className="panel">
+          <article className="panel selected-view-panel">
             <h3>Selected view</h3>
             <dl className="details-list">
               <div>
@@ -1539,7 +1675,13 @@ export function App() {
               </div>
             </dl>
           </article>
+        </section>
+          </>
+        ) : null}
 
+        {activeTab === "reports" ? (
+          <>
+        <section className="dashboard-grid">
           <article className="panel">
             <h3>Export</h3>
             <p>
@@ -1711,8 +1853,184 @@ export function App() {
             </div>
           ) : null}
         </section>
+          </>
+        ) : null}
       </section>
     </main>
+  );
+}
+
+function AssistantSandboxPanel({
+  users,
+  form,
+  turns,
+  sandboxMessage,
+  sandboxErrorMessage,
+  onFormChange,
+  onSendMessage,
+}: {
+  users: { phone: string; label: string; role: string }[];
+  form: typeof emptyAssistantSandboxForm;
+  turns: AssistantSandboxTurn[];
+  sandboxMessage: string;
+  sandboxErrorMessage: string;
+  onFormChange: (form: typeof emptyAssistantSandboxForm) => void;
+  onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <section className="management-section assistant-sandbox-section">
+      <div className="section-heading reporting-heading">
+        <div>
+          <p className="eyebrow">Assistant sandbox</p>
+          <h3>Test the WhatsApp assistant like a temporary chat</h3>
+          <p>
+            Pick a company user and send test messages through the real generic WhatsApp webhook.
+            This is for local pilot testing before connecting a real Meta WhatsApp number.
+          </p>
+        </div>
+      </div>
+
+      {sandboxMessage ? <p className="status-message">{sandboxMessage}</p> : null}
+      {sandboxErrorMessage ? <p className="error-message">{sandboxErrorMessage}</p> : null}
+
+      <section className="dashboard-grid">
+        <article className="panel">
+          <h3>Send test message</h3>
+          <form className="stacked-form" onSubmit={onSendMessage}>
+            <label>
+              Test as user
+              <select
+                value={form.userPhone}
+                onChange={(event) => onFormChange({ ...form, userPhone: event.target.value })}
+                required
+              >
+                {users.length === 0 ? <option value="">No users available</option> : null}
+                {users.map((user) => (
+                  <option value={user.phone} key={user.phone}>
+                    {user.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Provider account ID
+              <input
+                value={form.providerAccountId}
+                onChange={(event) =>
+                  onFormChange({ ...form, providerAccountId: event.target.value })
+                }
+                placeholder="local-test-account"
+              />
+            </label>
+            <label>
+              Message
+              <textarea
+                value={form.messageText}
+                onChange={(event) => onFormChange({ ...form, messageText: event.target.value })}
+                placeholder="Tower A plaster done 50"
+                rows={5}
+                required
+              />
+            </label>
+            <div className="button-row">
+              <button type="submit" disabled={!form.userPhone || !form.messageText.trim()}>
+                Send test message
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  onFormChange({
+                    ...form,
+                    messageText: "Tower A plaster done 50",
+                  })
+                }
+              >
+                Try missing unit
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  onFormChange({
+                    ...form,
+                    messageText: "sqm",
+                  })
+                }
+              >
+                Reply sqm
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  onFormChange({
+                    ...form,
+                    messageText: "Yes",
+                  })
+                }
+              >
+                Reply Yes
+              </button>
+            </div>
+          </form>
+        </article>
+
+        <article className="panel">
+          <h3>Suggested test messages</h3>
+          <p>Use these to quickly test the current assistant behavior.</p>
+          <div className="quick-message-grid">
+            {[
+              "Tower A slab casting 35 cum completed today",
+              "Labour 15 and mason 6 at Tower A",
+              "TMT 500 kg received at Tower A",
+              "change quantity to 40 cum",
+            ].map((message) => (
+              <button
+                type="button"
+                className="secondary quick-message-button"
+                key={message}
+                onClick={() => onFormChange({ ...form, messageText: message })}
+              >
+                {message}
+              </button>
+            ))}
+          </div>
+        </article>
+      </section>
+
+      <article className="panel assistant-chat-panel">
+        <div className="table-title-row">
+          <div>
+            <h3>Recent sandbox conversation</h3>
+            <p>Shows the latest local test messages and the assistant replies logged by the backend.</p>
+          </div>
+          <span>{turns.length} turn(s)</span>
+        </div>
+        {turns.length === 0 ? (
+          <div className="empty-state">
+            <strong>No sandbox messages yet.</strong>
+            <p>Send a test message above to see the assistant response here.</p>
+          </div>
+        ) : (
+          <div className="chat-transcript">
+            {turns.map((turn) => (
+              <div className="chat-turn" key={turn.id}>
+                <div className="chat-bubble user">
+                  <span>{turn.userLabel}</span>
+                  <p>{turn.userMessage}</p>
+                </div>
+                <div className="chat-bubble assistant">
+                  <span>Assistant · {formatRole(turn.processingStatus)}</span>
+                  <p>{turn.assistantReply}</p>
+                  <small>{turn.detail}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </article>
+    </section>
   );
 }
 
@@ -3568,6 +3886,28 @@ async function createWhatsAppProviderAccount(
   );
 }
 
+async function sendAssistantSandboxWebhook({
+  messageId,
+  phone,
+  messageText,
+  providerAccountId,
+}: {
+  messageId: string;
+  phone: string;
+  messageText: string;
+  providerAccountId: string;
+}): Promise<WhatsAppWebhookAccepted> {
+  return apiRequest<WhatsAppWebhookAccepted>("/api/webhooks/whatsapp/generic", undefined, {
+    method: "POST",
+    body: JSON.stringify({
+      message_id: messageId,
+      phone,
+      message_text: messageText,
+      provider_account_id: providerAccountId,
+    }),
+  });
+}
+
 async function loadReportingData(
   companyId: string,
   projectId: string,
@@ -4593,6 +4933,44 @@ function buildReportingUserOptions(
   );
 }
 
+function buildAssistantSandboxUserOptions(
+  companyUsers: CompanyUser[],
+  currentUser: AuthenticatedUser | null,
+): { phone: string; label: string; role: string }[] {
+  const options = new Map<string, { phone: string; label: string; role: string }>();
+
+  companyUsers
+    .filter((user) => user.is_active)
+    .forEach((user) => {
+      options.set(user.phone, {
+        phone: user.phone,
+        label: `${user.name} (${formatRole(user.role)}) · ${user.phone}`,
+        role: user.role,
+      });
+    });
+
+  if (currentUser && !options.has(currentUser.phone)) {
+    options.set(currentUser.phone, {
+      phone: currentUser.phone,
+      label: `${currentUser.name} (${formatRole(currentUser.role)}) · ${currentUser.phone}`,
+      role: currentUser.role,
+    });
+  }
+
+  return Array.from(options.values()).sort((first, second) =>
+    first.label.localeCompare(second.label),
+  );
+}
+
+function findLatestAssistantReply(
+  messages: WhatsAppAuditMessage[],
+  phone: string,
+): WhatsAppAuditMessage | undefined {
+  return messages.find(
+    (message) => message.direction === "outbound" && message.phone === phone,
+  );
+}
+
 function hasActiveReportingFilters(filters: ReportingFilters): boolean {
   return Object.values(filters).some((value) => value.trim().length > 0);
 }
@@ -4707,29 +5085,22 @@ function buildVisibleModules(
   const isAdmin = isCompanyAdmin(user.role);
 
   return moduleDefinitions.filter((module) => {
-    if (module.id === "dashboard" || module.id === "projects" || module.id === "exports") {
+    if (module.id === "dashboard") {
       return true;
     }
+    if (module.id === "reports") {
+      return canSeeProgress || canSeeManpower || canSeeMaterials || canSeeImages;
+    }
     if (
+      module.id === "projects" ||
       module.id === "team" ||
       module.id === "knowledgebase" ||
+      module.id === "summaries" ||
       module.id === "whatsapp" ||
       module.id === "assistant" ||
       module.id === "settings"
     ) {
       return isAdmin;
-    }
-    if (module.id === "progress") {
-      return canSeeProgress;
-    }
-    if (module.id === "manpower") {
-      return canSeeManpower;
-    }
-    if (module.id === "materials") {
-      return canSeeMaterials;
-    }
-    if (module.id === "images") {
-      return canSeeImages;
     }
     return false;
   });

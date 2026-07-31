@@ -66,9 +66,11 @@ After login, the dashboard stores a signed bearer token in the browser and can l
 - media/proof files
 
 It includes company/project selection, date range filters, summary cards, project-manager analytics cards, reporting health indicators, reporting tables, and Excel workbook export.
+The dashboard uses tabs so the main Dashboard stays focused on project-manager/owner summary analytics while detailed reports, admin setup, WhatsApp audit, assistant testing, and settings live in separate areas.
 Owner/admin users can also manage daily WhatsApp summary settings, preview the summary text, send it manually, and review send history from the dashboard.
 They can also review company-level inbound and outbound WhatsApp message logs for pilot debugging.
 The WhatsApp panel also lets owner/admin users add and review provider accounts for local/generic testing or future Meta Cloud API setup.
+Owner/admin users can also use the Assistant tab as a temporary sandbox chat tester. The sandbox sends local test messages through the real generic WhatsApp webhook, then shows the assistant reply and audit status.
 Owner/admin users can also review assistant parse results, missing fields, and conversation states to debug natural-language WhatsApp workflows.
 Owner/admin users can configure company AI mode as platform-managed or company-owned from the Settings section.
 
@@ -86,6 +88,7 @@ Owner/admin users can also use the first team-management panel to:
 - view daily summary send history
 - review inbound/outbound WhatsApp message logs
 - add and review WhatsApp provider accounts
+- test assistant conversations in the dashboard sandbox without real WhatsApp credentials
 - review assistant parse results and conversation states
 - configure company AI mode and AI insights subscription status
 - view company users
