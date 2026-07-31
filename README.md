@@ -89,6 +89,8 @@ Current foundation includes:
 - dashboard image/proof gallery card view for browsing project media with context
 - first dashboard WhatsApp provider settings UI for adding and reviewing provider accounts
 - first dashboard assistant audit UI for reviewing parse results, missing fields, and conversation states
+- tabbed dashboard navigation with project-manager analytics separated from reports and admin tools
+- first dashboard assistant sandbox for testing real generic-webhook assistant conversations without WhatsApp credentials
 - first company AI settings API and dashboard UI for platform-managed vs company-owned AI mode
 - dependency-free Excel workbook export with separate sheets for reporting data
 - polished reporting workspace with health indicators, row counts, clearer empty states, and role-aware restricted messages
