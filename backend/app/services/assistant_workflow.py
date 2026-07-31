@@ -112,6 +112,7 @@ def _humanize_field(field: str) -> str:
         "activity": "activity or work item",
         "quantity": "quantity",
         "unit": "the unit",
+        "dimensions": "dimensions so I can calculate the concrete volume",
         "location": "location or area",
         "trade_counts": "number of workers by trade",
         "material": "material name",

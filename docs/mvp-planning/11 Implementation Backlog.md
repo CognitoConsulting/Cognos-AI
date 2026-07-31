@@ -460,6 +460,10 @@ Acceptance criteria:
 - parser detects image/proof relationship
 - parser extracts project, location, activity/material/trade, quantity, unit, and date where available
 - parser recognizes common construction terms such as RCC, slab casting, shuttering, bar bending, blockwork, TMT, rebar, and saria
+- parser treats casting/pouring as concrete work where relevant
+- parser extracts footing, column, wall, beam, and slab counts where possible
+- parser asks for dimensions when concrete item count is known but volume cannot be calculated
+- backend stores calculated concrete volume and calculation inputs when dimensions are available
 - parser asks only for missing information
 - first parser output is stored separately from raw WhatsApp messages for audit and review
 

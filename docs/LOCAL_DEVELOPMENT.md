@@ -640,6 +640,43 @@ Supported simple confirmation replies include:
 
 Supported early correction replies include simple quantity, unit, location, activity, material, and manpower-trade changes such as `change quantity to 60`, `unit is bags`, or `mason to 5`.
 
+## Assistant concrete quantity example
+
+The assistant can treat casting/pouring as concrete work and calculate volume when dimensions are provided.
+
+Example complete message:
+
+```bash
+curl -X POST http://localhost:8000/webhooks/whatsapp/generic \
+  -H "Content-Type: application/json" \
+  -d "{\"message_id\":\"concrete-volume-001\",\"phone\":\"+919999999999\",\"message_text\":\"3 footings casting done at Tower A size 2m x 2m x 0.45m\",\"provider_account_id\":\"local-test-account\"}"
+```
+
+Expected assistant interpretation:
+
+- progress activity: footing casting
+- recorded quantity: 3 nos
+- calculated concrete volume: 5.4 cum
+- calculation: 3 x 2m x 2m x 0.45m
+
+Example missing-dimensions flow:
+
+```bash
+curl -X POST http://localhost:8000/webhooks/whatsapp/generic \
+  -H "Content-Type: application/json" \
+  -d "{\"message_id\":\"concrete-missing-001\",\"phone\":\"+919999999999\",\"message_text\":\"3 footings casting done at Tower A\",\"provider_account_id\":\"local-test-account\"}"
+```
+
+The assistant should ask for dimensions. Then reply:
+
+```bash
+curl -X POST http://localhost:8000/webhooks/whatsapp/generic \
+  -H "Content-Type: application/json" \
+  -d "{\"message_id\":\"concrete-missing-002\",\"phone\":\"+919999999999\",\"message_text\":\"2m x 2m x 0.45m\",\"provider_account_id\":\"local-test-account\"}"
+```
+
+The assistant should complete the pending draft, calculate the volume, and ask for confirmation.
+
 ## Assistant missing-information follow-up example
 
 If the first WhatsApp update is incomplete, the assistant asks only for what is missing.
@@ -670,7 +707,7 @@ curl -X POST http://localhost:8000/webhooks/whatsapp/generic \
   -d "{\"message_id\":\"material-missing-003\",\"phone\":\"+919999999999\",\"message_text\":\"Yes\",\"provider_account_id\":\"local-test-account\"}"
 ```
 
-Supported missing-information replies include simple quantity/unit, location, material, activity, and manpower-trade details.
+Supported missing-information replies include simple quantity/unit, location, material, activity, manpower-trade details, and concrete dimensions such as `2m x 2m x 0.45m`.
 
 If the user belongs to multiple possible projects, the system will not guess.
 It marks the conversation as needing project selection.

@@ -215,6 +215,10 @@ Current parser behavior:
 - detects irrelevant/offensive messages
 - extracts basic quantity, unit, material, activity, trade counts, and location where possible
 - recognizes common construction terms such as slab casting, RCC, shuttering, bar bending, blockwork, TMT, rebar, and saria
+- treats casting/pouring as concrete work where relevant
+- extracts footing, column, wall, beam, and slab counts where possible
+- calculates concrete volume when a concrete item count and dimensions are provided, for example `3 footings size 2m x 2m x 0.45m`
+- asks for dimensions when a concrete item count is provided but volume cannot be calculated yet
 - formats assistant prompts in cleaner site language instead of technical field dumps
 - marks missing information for follow-up
 
@@ -223,6 +227,8 @@ This is a rule-based foundation. External AI model calls will be added later.
 The assistant can now save final progress, manpower, and material records after a simple confirmation reply such as `Yes`, `OK`, or `haan`.
 
 If the first message is incomplete, the assistant can now use the next short reply to complete the pending draft. For example, if the user says `cement received`, the assistant can ask for missing quantity/unit, and the user can reply `50 bags`.
+
+For concrete quantity follow-up, if the user says `3 footings casting done at Tower A`, the assistant can ask for dimensions. A short reply such as `2m x 2m x 0.45m` completes the draft and calculates `5.4 cum`.
 
 Before saving, the user can correct the pending confirmation with replies such as:
 
@@ -240,6 +246,7 @@ Current save behavior:
 - the user's next project name/code reply is matched against their active projects and then saved
 - project-user permissions are checked before saving
 - progress updates create one `progress_entries` record
+- progress entries can store calculated concrete quantity, calculated unit, calculation method, and calculation inputs
 - manpower updates create one `manpower_entries` record per trade/category
 - material received/issued creates one `material_transactions` record
 - material received/issued also updates `material_stock_balances`

@@ -217,6 +217,10 @@ type ProgressEntry = {
   location_text: string | null;
   quantity: string;
   unit_symbol: string | null;
+  calculated_quantity: string | null;
+  calculated_unit_symbol: string | null;
+  calculation_method: string | null;
+  calculation_inputs: Record<string, unknown> | null;
   work_date: string;
   status: string;
 };
@@ -1727,12 +1731,13 @@ export function App() {
               title="Progress"
               emptyMessage="No confirmed progress entries for this selection yet."
               helper="Confirmed progress updates from WhatsApp or reporting APIs."
-              columns={["Date", "Activity", "Location", "Quantity", "Status"]}
+              columns={["Date", "Activity", "Location", "Quantity", "Calculated", "Status"]}
               rows={filteredData.progress.map((entry) => [
                 entry.work_date,
                 entry.activity_name,
                 entry.location_text ?? "-",
                 `${entry.quantity} ${entry.unit_symbol ?? ""}`.trim(),
+                formatCalculatedProgress(entry),
                 entry.status,
               ])}
             />
@@ -4362,7 +4367,7 @@ function buildProgressByLocation(progress: ProgressEntry[]): AnalyticsRow[] {
   const totals = new Map<string, number>();
   for (const entry of progress) {
     const key = entry.location_text || "Unspecified area";
-    totals.set(key, (totals.get(key) ?? 0) + parseQuantity(entry.quantity));
+    totals.set(key, (totals.get(key) ?? 0) + progressAnalyticsQuantity(entry));
   }
   const max = Math.max(...totals.values(), 0);
   return [...totals.entries()]
@@ -4371,7 +4376,7 @@ function buildProgressByLocation(progress: ProgressEntry[]): AnalyticsRow[] {
     .map(([label, value]) => ({
       label,
       value: formatQuantity(value),
-      helper: "Total recorded quantity across selected dates",
+      helper: "Calculated concrete volume when available, otherwise recorded quantity",
       percent: max > 0 ? (value / max) * 100 : 0,
     }));
 }
@@ -4475,6 +4480,19 @@ function parseQuantity(value: string | number | null): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function progressAnalyticsQuantity(entry: ProgressEntry): number {
+  return entry.calculated_quantity
+    ? parseQuantity(entry.calculated_quantity)
+    : parseQuantity(entry.quantity);
+}
+
+function formatCalculatedProgress(entry: ProgressEntry): string {
+  if (!entry.calculated_quantity || !entry.calculated_unit_symbol) {
+    return "-";
+  }
+  return `${entry.calculated_quantity} ${entry.calculated_unit_symbol}`;
+}
+
 function formatQuantity(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
 }
@@ -4523,13 +4541,26 @@ function exportExcelWorkbook({
     sheets.push({
       name: "Progress",
       rows: [
-        ["Date", "Activity", "Location", "Quantity", "Unit", "Status"],
+        [
+          "Date",
+          "Activity",
+          "Location",
+          "Quantity",
+          "Unit",
+          "Calculated quantity",
+          "Calculated unit",
+          "Calculation method",
+          "Status",
+        ],
         ...data.progress.map((entry) => [
           entry.work_date,
           entry.activity_name,
           entry.location_text ?? "",
           parseQuantity(entry.quantity),
           entry.unit_symbol ?? "",
+          entry.calculated_quantity ? parseQuantity(entry.calculated_quantity) : "",
+          entry.calculated_unit_symbol ?? "",
+          entry.calculation_method ?? "",
           entry.status,
         ]),
       ],
