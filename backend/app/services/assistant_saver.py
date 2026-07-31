@@ -85,6 +85,19 @@ UNIT_TERMS = {
     "pieces",
 }
 
+UNIT_ALIASES = {
+    "bag": {"bag"},
+    "bags": {"bags"},
+    "cum": {"cum", "cubic meter", "cubic meters", "cubic metre", "cubic metres"},
+    "kg": {"kg", "kgs", "kilogram", "kilograms"},
+    "nos": {"no", "nos", "number", "numbers"},
+    "pieces": {"piece", "pieces", "pcs"},
+    "sqft": {"sqft", "sq ft", "square feet", "square foot"},
+    "sqm": {"sqm", "sq m", "square meter", "square meters", "square metre", "square metres"},
+    "ton": {"ton"},
+    "tons": {"tons"},
+}
+
 MATERIAL_TERMS = {
     "cement",
     "steel",
@@ -551,6 +564,10 @@ def _extract_quantity_and_unit(lowered: str) -> tuple[float | None, str | None]:
     if quantity_with_unit:
         return float(quantity_with_unit.group(1)), quantity_with_unit.group(2)
 
+    quantity_with_unit_alias = _extract_quantity_with_unit_alias(lowered)
+    if quantity_with_unit_alias:
+        return quantity_with_unit_alias
+
     quantity = re.search(
         r"\b(?:qty|quantity|change quantity to|quantity to|make it|actually)\s*(?:is|to|=)?\s*(\d+(?:\.\d+)?)\b",
         lowered,
@@ -566,7 +583,35 @@ def _extract_quantity_and_unit(lowered: str) -> tuple[float | None, str | None]:
 def _extract_unit_only(lowered: str) -> str | None:
     unit_pattern = "|".join(sorted(UNIT_TERMS, key=len, reverse=True))
     match = re.search(rf"\b(?:unit|in)\s*(?:is|to|=)?\s*({unit_pattern})\b", lowered)
-    return match.group(1) if match else None
+    if match:
+        return match.group(1)
+
+    alias = _extract_unit_alias(lowered)
+    if alias:
+        return alias
+
+    direct_match = re.search(rf"^\s*({unit_pattern})\s*[.!]?\s*$", lowered)
+    return direct_match.group(1) if direct_match else None
+
+
+def _extract_quantity_with_unit_alias(lowered: str) -> tuple[float, str] | None:
+    quantity = re.search(r"\b(\d+(?:\.\d+)?)\b", lowered)
+    if not quantity:
+        return None
+
+    unit = _extract_unit_alias(lowered)
+    if not unit:
+        return None
+
+    return float(quantity.group(1)), unit
+
+
+def _extract_unit_alias(lowered: str) -> str | None:
+    for canonical, aliases in UNIT_ALIASES.items():
+        for alias in sorted(aliases, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(alias)}\b", lowered):
+                return canonical
+    return None
 
 
 def _extract_named_value(text: str, labels: list[str]) -> str | None:
