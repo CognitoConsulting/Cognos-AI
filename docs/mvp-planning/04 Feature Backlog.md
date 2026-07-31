@@ -109,6 +109,8 @@
 - User invitation flow.
 - Improved permissions.
 - Low stock alerts.
+- Activity learning loop for unmatched client terminology.
+- Platform-admin review for promotion into the global Cognos master.
 
 ## P2: Later
 

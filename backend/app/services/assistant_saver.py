@@ -19,6 +19,13 @@ from app.models import (
     ProjectUser,
     User,
 )
+from app.services.construction_master import (
+    MASTER_ACTIVITY_ALIASES,
+    MASTER_UNIT_ALIASES,
+    MASTER_UNIT_TERMS,
+    merge_alias_maps,
+    normalize_unit_alias,
+)
 from app.services.construction_quantity import (
     calculate_concrete_volume,
     calculation_to_extracted_data,
@@ -107,6 +114,8 @@ UNIT_TERMS = {
     "pieces",
 }
 
+UNIT_TERMS = UNIT_TERMS | MASTER_UNIT_TERMS
+
 UNIT_ALIASES = {
     "bag": {"bag"},
     "bags": {"bags"},
@@ -119,6 +128,8 @@ UNIT_ALIASES = {
     "ton": {"ton"},
     "tons": {"tons"},
 }
+
+UNIT_ALIASES = merge_alias_maps(MASTER_UNIT_ALIASES, UNIT_ALIASES)
 
 MATERIAL_TERMS = {
     "cement",
@@ -162,6 +173,10 @@ ACTIVITY_TERMS = {
     "wall casting",
     "beam casting",
     "steel fixing",
+}
+
+ACTIVITY_TERMS = ACTIVITY_TERMS | {
+    alias for aliases in MASTER_ACTIVITY_ALIASES.values() for alias in aliases
 }
 
 TRADE_TERMS = {
@@ -660,7 +675,7 @@ def _extract_quantity_and_unit(lowered: str) -> tuple[float | None, str | None]:
     unit_pattern = "|".join(sorted(UNIT_TERMS, key=len, reverse=True))
     quantity_with_unit = re.search(rf"\b(\d+(?:\.\d+)?)\s*({unit_pattern})\b", lowered)
     if quantity_with_unit:
-        return float(quantity_with_unit.group(1)), quantity_with_unit.group(2)
+        return float(quantity_with_unit.group(1)), normalize_unit_alias(quantity_with_unit.group(2))
 
     quantity_with_unit_alias = _extract_quantity_with_unit_alias(lowered)
     if quantity_with_unit_alias:
@@ -672,24 +687,28 @@ def _extract_quantity_and_unit(lowered: str) -> tuple[float | None, str | None]:
     )
     unit = re.search(rf"\b(?:unit|in)\s*(?:is|to|=)?\s*({unit_pattern})\b", lowered)
     if quantity:
-        return float(quantity.group(1)), unit.group(1) if unit else None
+        return float(quantity.group(1)), normalize_unit_alias(unit.group(1)) if unit else None
 
     loose_number = re.search(r"\b(\d+(?:\.\d+)?)\b", lowered)
-    return (float(loose_number.group(1)), unit.group(1) if unit else None) if loose_number else (None, None)
+    return (
+        (float(loose_number.group(1)), normalize_unit_alias(unit.group(1)) if unit else None)
+        if loose_number
+        else (None, None)
+    )
 
 
 def _extract_unit_only(lowered: str) -> str | None:
     unit_pattern = "|".join(sorted(UNIT_TERMS, key=len, reverse=True))
     match = re.search(rf"\b(?:unit|in)\s*(?:is|to|=)?\s*({unit_pattern})\b", lowered)
     if match:
-        return match.group(1)
+        return normalize_unit_alias(match.group(1))
 
     alias = _extract_unit_alias(lowered)
     if alias:
         return alias
 
     direct_match = re.search(rf"^\s*({unit_pattern})\s*[.!]?\s*$", lowered)
-    return direct_match.group(1) if direct_match else None
+    return normalize_unit_alias(direct_match.group(1)) if direct_match else None
 
 
 def _extract_quantity_with_unit_alias(lowered: str) -> tuple[float, str] | None:
@@ -771,7 +790,7 @@ def _extract_material_term(lowered: str) -> str | None:
 
 
 def _extract_activity_term(lowered: str) -> str | None:
-    activity_aliases = {
+    base_activity_aliases = {
         "bar bending": {"bar bending", "barbending"},
         "beam casting": {"beam casting", "beam cast", "beam concreting", "beam pour", "beam pouring"},
         "blockwork": {"blockwork", "block work", "block masonry"},
@@ -808,6 +827,7 @@ def _extract_activity_term(lowered: str) -> str | None:
         "wall casting": {"wall casting", "wall cast", "wall concreting", "wall pour", "wall pouring"},
         "waterproofing": {"waterproofing", "water proofing"},
     }
+    activity_aliases = merge_alias_maps(MASTER_ACTIVITY_ALIASES, base_activity_aliases)
     for activity, aliases in activity_aliases.items():
         for alias in sorted(aliases, key=len, reverse=True):
             if re.search(rf"\b{re.escape(alias)}\b", lowered):

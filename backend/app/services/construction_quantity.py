@@ -105,11 +105,11 @@ def extract_dimensions_m(text: str | None) -> dict[str, Decimal] | None:
 
     dimension_match = re.search(
         r"\b(?:(?:size|dimension|dimensions|dim|dims)\s*(?:is|are|=|:)?\s*)?"
-        r"(\d+(?:\.\d+)?)\s*(mm|cm|m|meter|meters|metre|metres)?\s*"
+        r"(\d+(?:\.\d+)?|\.\d+)\s*(mm|cm|m|meter|meters|metre|metres)?\s*"
         r"(?:x|×|\*| by )\s*"
-        r"(\d+(?:\.\d+)?)\s*(mm|cm|m|meter|meters|metre|metres)?\s*"
+        r"(\d+(?:\.\d+)?|\.\d+)\s*(mm|cm|m|meter|meters|metre|metres)?\s*"
         r"(?:x|×|\*| by )\s*"
-        r"(\d+(?:\.\d+)?)\s*(mm|cm|m|meter|meters|metre|metres)?\b",
+        r"(\d+(?:\.\d+)?|\.\d+)\s*(mm|cm|m|meter|meters|metre|metres)?\b",
         lowered,
     )
     if dimension_match:
@@ -211,7 +211,7 @@ def format_calculation_summary(data: dict) -> str | None:
 def _extract_labelled_dimension(lowered: str, labels: set[str]) -> Decimal | None:
     label_pattern = "|".join(re.escape(label) for label in sorted(labels, key=len, reverse=True))
     match = re.search(
-        rf"\b(?:{label_pattern})\s*(?:is|=|:)?\s*(\d+(?:\.\d+)?)\s*"
+        rf"\b(?:{label_pattern})\s*(?:is|=|:)?\s*(\d+(?:\.\d+)?|\.\d+)\s*"
         r"(mm|cm|m|meter|meters|metre|metres)?\b",
         lowered,
     )

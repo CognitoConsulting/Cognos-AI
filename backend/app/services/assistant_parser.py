@@ -3,6 +3,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from app.services.construction_master import (
+    MASTER_ACTIVITY_ALIASES,
+    MASTER_UNIT_TERMS,
+    merge_alias_maps,
+    normalize_unit_alias,
+)
 from app.services.construction_quantity import (
     calculate_concrete_volume,
     calculation_to_extracted_data,
@@ -97,7 +103,7 @@ MATERIAL_TERMS = {
     "paint",
 }
 
-ACTIVITY_ALIASES = {
+BASE_ACTIVITY_ALIASES = {
     "bar bending": {"bar bending", "barbending"},
     "blockwork": {"blockwork", "block work", "block masonry"},
     "brickwork": {"brickwork", "brick work", "brick masonry"},
@@ -135,6 +141,8 @@ ACTIVITY_ALIASES = {
     "waterproofing": {"waterproofing", "water proofing"},
 }
 
+ACTIVITY_ALIASES = merge_alias_maps(MASTER_ACTIVITY_ALIASES, BASE_ACTIVITY_ALIASES)
+
 MATERIAL_ALIASES = {
     "aggregate": {"aggregate", "aggregates"},
     "brick": {"brick", "bricks"},
@@ -167,6 +175,8 @@ UNIT_TERMS = {
     "nos",
     "pieces",
 }
+
+UNIT_TERMS = UNIT_TERMS | MASTER_UNIT_TERMS
 
 
 def parse_message(message_text: str | None) -> ParsedAssistantMessage:
@@ -233,7 +243,8 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
     quantity, unit = _extract_quantity_and_unit(lowered)
     location = _extract_location(text)
     activity = _extract_activity(text)
-    work_item_type = extract_work_item_type(lowered)
+    is_concrete_progress = looks_like_concrete_work(lowered)
+    work_item_type = extract_work_item_type(lowered) if is_concrete_progress else None
     work_item_count = extract_work_item_count(lowered, work_item_type)
     dimensions_m = extract_dimensions_m(text)
     concrete_calculation = calculate_concrete_volume(
@@ -242,7 +253,7 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
         dimensions_m=dimensions_m,
     )
 
-    if work_item_type and looks_like_concrete_work(lowered):
+    if work_item_type and is_concrete_progress:
         activity = activity or f"{work_item_type} casting"
         if activity == "concreting":
             activity = f"{work_item_type} casting"
@@ -260,7 +271,7 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
     if (
         work_item_type
         and work_item_count is not None
-        and looks_like_concrete_work(lowered)
+        and is_concrete_progress
         and not concrete_calculation
         and unit != "cum"
     ):
@@ -402,12 +413,12 @@ def _extract_quantity_and_unit(lowered: str) -> tuple[float | None, str | None]:
     pattern = rf"(\d+(?:\.\d+)?)\s*({unit_pattern})\b"
     match = re.search(pattern, lowered)
     if match:
-        return float(match.group(1)), match.group(2)
+        return float(match.group(1)), normalize_unit_alias(match.group(2))
 
     separated_unit_pattern = rf"(\d+(?:\.\d+)?)(?:\s+[a-z]+){{1,3}}\s+({unit_pattern})\b"
     separated_match = re.search(separated_unit_pattern, lowered)
     if separated_match:
-        return float(separated_match.group(1)), separated_match.group(2)
+        return float(separated_match.group(1)), normalize_unit_alias(separated_match.group(2))
 
     number = re.search(r"\b(\d+(?:\.\d+)?)\b", lowered)
     return (float(number.group(1)), None) if number else (None, None)

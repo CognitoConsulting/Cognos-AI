@@ -460,6 +460,7 @@ Acceptance criteria:
 - parser detects image/proof relationship
 - parser extracts project, location, activity/material/trade, quantity, unit, and date where available
 - parser recognizes common construction terms such as RCC, slab casting, shuttering, bar bending, blockwork, TMT, rebar, and saria
+- parser uses the default DPR master activity/UOM vocabulary for common aliases such as `m2`, `m3`, `rm`, `DB fixing`, `gypsum board wall`, `floor screed`, and `water supply pipes`
 - parser treats casting/pouring as concrete work where relevant
 - parser extracts footing, column, wall, beam, and slab counts where possible
 - parser asks for dimensions when concrete item count is known but volume cannot be calculated
@@ -544,6 +545,52 @@ Dependencies:
 
 - company settings
 - secrets management
+
+### 6.5 Activity learning loop
+
+Priority: P1 for pilot, P0 once multiple clients are live
+
+Business reason:
+
+Different contractors use different site language for the same work. The product should improve from real usage without forcing every client to manually maintain a perfect activity master from day one.
+
+Acceptance criteria:
+
+- when the assistant cannot confidently map an activity, it records an unknown-activity event
+- system checks the client's project/company activity master first
+- if no match is found, system can ask AI to suggest a likely activity definition, trade, UOM, and possible synonyms
+- optional web lookup can be used only as supporting evidence, not as final authority
+- assistant shares the suggested definition with the user or company admin for confirmation
+- confirmed activity/synonym is added to that client's activity master
+- unconfirmed AI/web suggestions are not used as official master data
+- each learning event stores original user text, suggested mapping, confidence, source, reviewer, and approval status
+- if similar language appears across multiple clients, system creates a global-master promotion candidate
+- platform admin reviews global promotion candidates before updating the default Cognos master
+- global master updates should not overwrite a client's local custom terminology
+- dashboard should show client-specific learned terms and pending suggestions
+
+Recommended workflow:
+
+1. User sends an unknown activity.
+2. Assistant says it is not fully sure and asks a confirmation question.
+3. AI suggests a definition and likely UOM.
+4. User/admin confirms or corrects it.
+5. System adds the term to the client master.
+6. If repeated across clients, the platform admin can promote it to the global master.
+
+Dependencies:
+
+- activity master tables
+- assistant parser
+- AI configuration
+- admin review UI
+- audit logs
+
+Non-goals for first version:
+
+- do not auto-update the global master without human review
+- do not rely on web search as the only evidence
+- do not use learned aliases across clients until promoted by platform admin
 
 ## Epic 7: Voice and media
 
