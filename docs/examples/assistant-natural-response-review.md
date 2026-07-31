@@ -31,6 +31,23 @@ The assistant should ask only for the missing detail:
 I understood this as a progress update. I still need the unit. Please reply with just the missing detail.
 ```
 
+If the user replies with only the unit:
+
+```text
+sqm
+```
+
+The assistant should complete the pending entry:
+
+```text
+Thanks. I now have the details for this progress entry:
+Progress: plastering, 50 sqm at Tower A.
+
+Reply Yes to save it, or tell me what to change.
+```
+
+Unit-only replies should work for common site units such as `sqm`, `sqft`, `cum`, `bags`, `kg`, `tons`, `nos`, and `pieces`.
+
 ## Professional redirect style
 
 If a user sends irrelevant or offensive content, the assistant should stay professional:
