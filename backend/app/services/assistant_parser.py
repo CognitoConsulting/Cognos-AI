@@ -247,17 +247,33 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
     work_item_type = extract_work_item_type(lowered) if is_concrete_progress else None
     work_item_count = extract_work_item_count(lowered, work_item_type)
     dimensions_m = extract_dimensions_m(text)
+    activity_candidate = _extract_activity_candidate(text, lowered)
+    if work_item_type:
+        activity_candidate = None
+    elif activity != "concreting":
+        activity_candidate = None if activity else activity_candidate
+    elif activity_candidate:
+        activity = None
+    is_candidate_concrete_work_item = False
+    if not work_item_type and is_concrete_progress and activity_candidate and dimensions_m:
+        work_item_type = activity_candidate
+        work_item_count = _extract_candidate_work_item_count(lowered, activity_candidate) or 1
+        is_candidate_concrete_work_item = True
     concrete_calculation = calculate_concrete_volume(
         work_item_type=work_item_type,
         work_item_count=work_item_count,
         dimensions_m=dimensions_m,
     )
 
-    if work_item_type and is_concrete_progress:
+    if work_item_type and is_concrete_progress and not is_candidate_concrete_work_item:
         activity = activity or f"{work_item_type} casting"
         if activity == "concreting":
             activity = f"{work_item_type} casting"
         if work_item_count is not None and (quantity is None or not unit):
+            quantity = float(work_item_count)
+            unit = "nos"
+    elif work_item_type and activity_candidate and is_concrete_progress:
+        if work_item_count is not None and not unit:
             quantity = float(work_item_count)
             unit = "nos"
 
@@ -286,6 +302,8 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
         "location": location,
         "original_text": text,
     }
+    if activity_candidate:
+        extracted["activity_candidate"] = activity_candidate
     if work_item_type:
         extracted["work_item_type"] = work_item_type
     if work_item_count is not None:
@@ -444,6 +462,94 @@ def _extract_activity(text: str) -> str | None:
             if re.search(rf"\b{re.escape(alias)}\b", lowered):
                 return canonical
     return None
+
+
+def _extract_activity_candidate(text: str, lowered: str) -> str | None:
+    named_value = re.search(
+        r"\b(?:activity|work|kaam)\s*(?:is|=|:)?\s*([A-Za-z][A-Za-z0-9 /-]{1,80})",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if named_value:
+        candidate = _clean_activity_candidate(named_value.group(1))
+        if candidate:
+            return candidate
+
+    before_concrete_action = re.search(
+        r"\b([a-z][a-z0-9 /-]{1,50}?)\s+"
+        r"(casting|casted|cast|concreting|pouring|poured|pour)\b",
+        lowered,
+    )
+    if before_concrete_action:
+        candidate = _clean_activity_candidate(
+            f"{before_concrete_action.group(1)} {before_concrete_action.group(2)}"
+        )
+        if candidate:
+            return candidate
+
+    after_concrete_action = re.search(
+        r"\b(?:casting|casted|cast|concreting|pouring|poured|pour)\s+"
+        r"(?:of\s+)?([a-z][a-z /-]{1,50})",
+        lowered,
+    )
+    if after_concrete_action:
+        candidate = _clean_activity_candidate(f"{after_concrete_action.group(1)} casting")
+        if candidate:
+            return candidate
+
+    before_completion = re.search(
+        r"\b([a-z][a-z0-9 /-]{2,60}?)\s+(?:done|completed|complete|hua|kiya|finished)\b",
+        lowered,
+    )
+    if before_completion:
+        candidate = _clean_activity_candidate(before_completion.group(1))
+        if candidate:
+            return candidate
+
+    return None
+
+
+def _extract_candidate_work_item_count(
+    lowered: str,
+    activity_candidate: str,
+) -> int | None:
+    first_word = activity_candidate.split()[0] if activity_candidate else ""
+    if not first_word:
+        return None
+    match = re.search(
+        rf"\b(\d+)\s*(?:nos|no|numbers|number)?\s*(?:of\s+)?{re.escape(first_word)}s?\b",
+        lowered,
+    )
+    return int(match.group(1)) if match else None
+
+
+def _clean_activity_candidate(value: str | None) -> str | None:
+    if not value:
+        return None
+    cleaned = value.lower()
+    dimension_value = r"(?:\d+(?:\.\d+)?|\.\d+)"
+    dimension_unit = r"(?:mm|cm|m|meter|meters|metre|metres)?"
+    cleaned = re.sub(
+        rf"\b{dimension_value}\s*{dimension_unit}\s*(?:x|×|\*| by )\s*"
+        rf"{dimension_value}\s*{dimension_unit}\s*(?:x|×|\*| by )\s*"
+        rf"{dimension_value}\s*{dimension_unit}\b",
+        " ",
+        cleaned,
+    )
+    cleaned = re.sub(r"\b(?:tower|block|floor|basement)\s+[a-z0-9]+\b", " ", cleaned)
+    cleaned = re.sub(r"\b\d+(?:\.\d+)?\s*(?:cum|sqm|sqft|nos|no|bags?|kg|tons?|pieces?)\b", " ", cleaned)
+    cleaned = re.sub(r"^\s*\d+\s*(?:nos|no|numbers|number)?\s*(?:of\s+)?", " ", cleaned)
+    cleaned = re.sub(
+        r"\b(?:aaj|today|at|in|on|location|area|site|done|completed|complete|hua|kiya|finished)\b",
+        " ",
+        cleaned,
+    )
+    cleaned = " ".join(cleaned.strip(" .,!-_/").split())
+    if cleaned in {"casting", "cast", "casted", "concreting", "pour", "poured", "pouring"}:
+        return None
+    if len(cleaned) < 3:
+        return None
+    return cleaned
 
 
 def _extract_material(lowered: str) -> str | None:

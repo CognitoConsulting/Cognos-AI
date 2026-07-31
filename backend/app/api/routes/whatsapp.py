@@ -40,8 +40,10 @@ from app.schemas.whatsapp import (
 )
 from app.services.assistant_parser import parse_message
 from app.services.assistant_saver import (
+    apply_activity_verification_reply,
     apply_missing_information_reply,
     apply_pending_confirmation_correction,
+    apply_verified_activity_aliases,
     is_affirmative_confirmation,
     save_latest_confirmed_update,
     save_project_selection_reply,
@@ -437,6 +439,28 @@ async def receive_whatsapp_webhook(
             detail=project_selection_result.detail,
         )
 
+    activity_verification_result = apply_activity_verification_reply(
+        db=db,
+        user=user,
+        verification_text=message.message_text,
+    )
+    if activity_verification_result.handled:
+        message.processing_status = activity_verification_result.processing_status
+        _queue_assistant_reply(
+            db,
+            message,
+            activity_verification_result.reply_text,
+            reason="assistant_activity_verification",
+        )
+        db.commit()
+        db.refresh(message)
+        return WhatsAppWebhookAccepted(
+            status="accepted",
+            message_id=message.id,
+            processing_status=message.processing_status,
+            detail=activity_verification_result.detail,
+        )
+
     missing_information_result = apply_missing_information_reply(
         db=db,
         user=user,
@@ -504,7 +528,7 @@ async def receive_whatsapp_webhook(
                 detail=save_result.detail,
             )
 
-    parsed = parse_message(message.message_text)
+    parsed = apply_verified_activity_aliases(db, user, parse_message(message.message_text))
     parse_result = AssistantParseResult(
         company_id=message.company_id,
         user_id=message.user_id,

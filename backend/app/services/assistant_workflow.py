@@ -57,6 +57,19 @@ def build_conversation_decision(
             ),
         )
 
+    if (
+        parse_result.intent == "progress"
+        and "activity" in (parse_result.missing_fields or [])
+        and (parse_result.extracted_data or {}).get("activity_candidate")
+    ):
+        return ConversationDecision(
+            status="awaiting_activity_verification",
+            pending_intent=parse_result.intent,
+            pending_data=parse_result.extracted_data,
+            missing_fields=parse_result.missing_fields,
+            confirmation_prompt=_build_activity_verification_prompt(parse_result),
+        )
+
     if parse_result.missing_fields:
         return ConversationDecision(
             status="awaiting_missing_information",
@@ -94,6 +107,15 @@ def _build_confirmation_prompt(
     return (
         f"Got it. {summary}{original}\n\n"
         "Reply Yes to save this entry, or send a correction like \"change quantity to 60\"."
+    )
+
+
+def _build_activity_verification_prompt(parse_result: AssistantParseResult) -> str:
+    candidate = (parse_result.extracted_data or {}).get("activity_candidate")
+    return (
+        "I understood this as a progress update, but I want to verify the work term. "
+        f"Should I record the activity as \"{candidate}\" for this company? "
+        "Reply Yes to use this term, or send the correct activity name."
     )
 
 
