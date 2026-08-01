@@ -177,6 +177,19 @@ type AssistantParseResult = {
   created_at: string;
 };
 
+type KnowledgebaseValidation = {
+  status?: string;
+  source?: string;
+  project?: {
+    id?: string;
+    name?: string;
+    code?: string | null;
+  } | null;
+  checks?: Record<string, unknown>;
+  warnings?: string[];
+  reason?: string;
+};
+
 type AssistantConversationState = {
   id: string;
   company_id: string | null;
@@ -1987,6 +2000,8 @@ function AssistantSandboxPanel({
           <div className="quick-message-grid">
             {[
               "Tower A slab casting 35 cum completed today",
+              "chajja casting 2x2x.5 done at Tower A",
+              "2 chajja casting 2x2x.5 done at Tower A",
               "Labour 15 and mason 6 at Tower A",
               "TMT 500 kg received at Tower A",
               "change quantity to 40 cum",
@@ -3174,13 +3189,23 @@ function AssistantAuditPanel({
         title="Assistant parse results"
         emptyMessage="No assistant parse results have been stored for this company yet."
         helper="Every row shows one WhatsApp message interpretation before it is confirmed, corrected, or saved."
-        columns={["Created", "Intent", "Confidence", "Language", "Validation", "Next action", "Summary"]}
+        columns={[
+          "Created",
+          "Intent",
+          "Confidence",
+          "Language",
+          "Validation",
+          "Project checks",
+          "Next action",
+          "Summary",
+        ]}
         rows={parseResults.map((result) => [
           formatDateTime(result.created_at),
           formatRole(result.intent),
           formatConfidence(result.confidence),
           result.input_language ? formatRole(result.input_language) : "-",
           formatRole(result.validation_status),
+          renderKnowledgebaseValidation(result),
           formatRole(result.next_action),
           truncateText(result.assistant_summary ?? summarizeObject(result.extracted_data), 100),
         ])}
@@ -4325,6 +4350,9 @@ function buildAssistantAuditCards(
   const needsAttention = conversationStates.filter((state) =>
     attentionStatuses.has(state.status),
   ).length;
+  const projectCheckWarnings = parseResults.filter(
+    (result) => getKnowledgebaseValidationWarnings(result).length > 0,
+  ).length;
 
   return [
     {
@@ -4344,6 +4372,12 @@ function buildAssistantAuditCards(
       value: String(missingInformation),
       helper: "Assistant asked users for more details",
       tone: missingInformation > 0 ? "amber" : "green",
+    },
+    {
+      label: "Project check warnings",
+      value: String(projectCheckWarnings),
+      helper: "Entries that may not match uploaded project masters",
+      tone: projectCheckWarnings > 0 ? "amber" : "green",
     },
     {
       label: "Needs attention",
@@ -4833,6 +4867,89 @@ function formatMissingFields(fields: string[]): string {
     return "-";
   }
   return fields.map(formatRole).join(", ");
+}
+
+function renderKnowledgebaseValidation(result: AssistantParseResult): ReactNode {
+  const validation = getKnowledgebaseValidation(result);
+  if (!validation) {
+    return <span className="validation-pill muted">Not checked</span>;
+  }
+
+  const warnings = getKnowledgebaseValidationWarnings(result);
+  const status = validation.status ?? "unknown";
+  const projectName = validation.project?.name ?? validation.project?.code;
+  const checks = validation.checks ? Object.keys(validation.checks) : [];
+
+  if (warnings.length > 0) {
+    return (
+      <div className="validation-cell">
+        <span className="validation-pill warning">Warning</span>
+        <ul className="validation-warning-list">
+          {warnings.slice(0, 2).map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+          {warnings.length > 2 ? <li>+{warnings.length - 2} more warning(s)</li> : null}
+        </ul>
+      </div>
+    );
+  }
+
+  if (status === "skipped") {
+    return (
+      <div className="validation-cell">
+        <span className="validation-pill muted">Skipped</span>
+        <small>{formatRole(validation.reason ?? "not available")}</small>
+      </div>
+    );
+  }
+
+  return (
+    <div className="validation-cell">
+      <span className="validation-pill ok">{formatRole(status)}</span>
+      <small>
+        {projectName ? `${projectName} · ` : ""}
+        {checks.length > 0 ? `${checks.length} check(s)` : "No configured master checks"}
+      </small>
+    </div>
+  );
+}
+
+function getKnowledgebaseValidationWarnings(result: AssistantParseResult): string[] {
+  return getKnowledgebaseValidation(result)?.warnings ?? [];
+}
+
+function getKnowledgebaseValidation(result: AssistantParseResult): KnowledgebaseValidation | null {
+  const validation = result.extracted_data.knowledgebase_validation;
+  if (!isRecord(validation)) {
+    return null;
+  }
+
+  const warnings = Array.isArray(validation.warnings)
+    ? validation.warnings.filter((warning): warning is string => typeof warning === "string")
+    : [];
+  const project = isRecord(validation.project)
+    ? {
+        id: typeof validation.project.id === "string" ? validation.project.id : undefined,
+        name: typeof validation.project.name === "string" ? validation.project.name : undefined,
+        code:
+          typeof validation.project.code === "string" || validation.project.code === null
+            ? validation.project.code
+            : undefined,
+      }
+    : null;
+
+  return {
+    status: typeof validation.status === "string" ? validation.status : undefined,
+    source: typeof validation.source === "string" ? validation.source : undefined,
+    reason: typeof validation.reason === "string" ? validation.reason : undefined,
+    project,
+    checks: isRecord(validation.checks) ? validation.checks : undefined,
+    warnings,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function summarizeObject(value: Record<string, unknown>): string {
