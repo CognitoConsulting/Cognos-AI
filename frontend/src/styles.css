@@ -424,6 +424,48 @@ a {
   color: #b42318;
 }
 
+.validation-cell {
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+}
+
+.validation-cell small {
+  color: #667085;
+}
+
+.validation-pill {
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 800;
+  justify-content: center;
+  padding: 6px 9px;
+  width: fit-content;
+}
+
+.validation-pill.ok {
+  background: #ecfdf3;
+  color: #027a48;
+}
+
+.validation-pill.warning {
+  background: #fffaeb;
+  color: #b54708;
+}
+
+.validation-pill.muted {
+  background: #f2f4f7;
+  color: #475467;
+}
+
+.validation-warning-list {
+  color: #7a2e0e;
+  font-size: 12px;
+  margin: 0;
+  padding-left: 18px;
+}
+
 .stacked-form {
   display: grid;
   gap: 12px;
