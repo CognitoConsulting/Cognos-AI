@@ -48,6 +48,7 @@ from app.services.assistant_saver import (
     save_latest_confirmed_update,
     save_project_selection_reply,
 )
+from app.services.assistant_validation import apply_knowledgebase_validation
 from app.services.assistant_workflow import build_conversation_decision
 from app.services.media_storage import persist_inbound_media, resolve_media_access
 from app.services.whatsapp_provider import (
@@ -528,7 +529,11 @@ async def receive_whatsapp_webhook(
                 detail=save_result.detail,
             )
 
-    parsed = apply_verified_activity_aliases(db, user, parse_message(message.message_text))
+    parsed = apply_knowledgebase_validation(
+        db,
+        user,
+        apply_verified_activity_aliases(db, user, parse_message(message.message_text)),
+    )
     parse_result = AssistantParseResult(
         company_id=message.company_id,
         user_id=message.user_id,
