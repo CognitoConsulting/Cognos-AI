@@ -54,6 +54,7 @@ The first foundation APIs allow platform-admin setup of:
 - WhatsApp provider account setup
 - company AI setting updates for platform-managed or company-owned AI mode
 - provider-neutral WhatsApp webhook intake
+- temporary Telegram webhook intake for pilot chat testing before WhatsApp API access is finalized
 - inbound WhatsApp message audit storage
 - first assistant parser result storage
 - assistant conversation state storage for confirmation or missing-information follow-up
@@ -115,6 +116,7 @@ Current supported intake formats:
 
 - generic/test JSON payloads
 - Meta WhatsApp Cloud API style text message payloads
+- Telegram Bot API style text payloads for temporary testing
 - generic/test image payloads with media URL/provider media ID
 - Meta WhatsApp Cloud API style image/video/document references
 
@@ -255,6 +257,43 @@ Current save behavior:
 More complex corrections such as changing the full intent, splitting one message into multiple entries, or editing already-saved records are not implemented yet.
 Outbound WhatsApp replies are now logged through the provider-neutral outbound foundation.
 Generic/test providers simulate delivery locally; real providers remain queued until provider credentials are configured.
+
+## Temporary Telegram testing bridge
+
+Telegram is supported as a temporary pilot/testing channel so the assistant can be tested in a real chat interface while WhatsApp API access is pending.
+
+Current Telegram behavior:
+
+- accepts Telegram Bot API text updates at `POST /webhooks/telegram/{provider_account_id}`
+- maps Telegram chat/user IDs to Cognos users through `messaging_identities`
+- sends Telegram text through the bot API when `TELEGRAM_BOT_TOKEN` is configured
+- queues outbound replies when no Telegram bot token is configured
+- reuses the same assistant parser, confirmation, correction, missing-information, and save workflow as WhatsApp text messages
+
+Current limitations:
+
+- Telegram image/proof and voice-note handling are not implemented yet
+- Telegram webhook signature/secret validation is not implemented yet
+- the dashboard mapping UI for Telegram identities is future work
+
+For local development without a public HTTPS webhook, run:
+
+```bash
+python scripts/poll_telegram.py
+```
+
+Required setting:
+
+```text
+TELEGRAM_BOT_TOKEN=<telegram-bot-token>
+```
+
+Optional settings:
+
+```text
+COGNOS_API_BASE=http://localhost:8000
+TELEGRAM_PROVIDER_ACCOUNT_ID=local-telegram-bot
+```
 
 ## Daily summary scheduler
 

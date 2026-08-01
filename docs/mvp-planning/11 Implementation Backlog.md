@@ -447,6 +447,30 @@ Dependencies:
 
 - WhatsApp adapter
 
+### 5.4 Temporary Telegram testing bridge
+
+Priority: P0 for pilot testing, not a long-term WhatsApp replacement
+
+Business reason:
+
+The team needs a real chat environment to test the assistant while WhatsApp API access is pending.
+
+Acceptance criteria:
+
+- Telegram Bot API text messages can enter the backend through a provider-specific webhook
+- Telegram chat/user IDs can be mapped to Cognos users
+- Telegram messages reuse the same assistant parser and confirmation workflow as WhatsApp text messages
+- Telegram assistant replies are logged
+- Telegram assistant replies can be sent when a bot token is configured
+- local polling script exists for development machines that do not have a public HTTPS webhook
+- Telegram media, voice, dashboard identity-mapping UI, and webhook security hardening remain future work
+
+Dependencies:
+
+- provider-flexible WhatsApp adapter
+- user management
+- assistant parser
+
 ## Epic 6: AI assistant and natural conversation
 
 ### 6.1 Natural message parser

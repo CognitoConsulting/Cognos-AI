@@ -223,3 +223,26 @@ Rules:
 - client-specific aliases should remain client-specific unless promoted
 
 This protects reporting accuracy while still allowing the product to improve from field usage.
+
+## Decision 18: Use Telegram as a temporary testing channel
+
+Reason:
+
+WhatsApp API approval and provider configuration may take time.
+
+The team still needs to test real chat behavior with field-style users before WhatsApp is fully available.
+
+Telegram can be used as a temporary pilot/testing bridge because:
+
+- it supports quick bot setup
+- it allows real two-way chat testing
+- it lets the team test assistant language, confirmation, correction, and save workflows
+- it avoids waiting for the final Meta WhatsApp webhook setup
+
+Rules:
+
+- Telegram should reuse the same internal assistant workflow as WhatsApp
+- Telegram should be treated as a temporary channel, not the core product promise
+- WhatsApp remains the long-term primary channel
+- no Telegram-only business logic should be created unless absolutely necessary
+- users must be mapped to Cognos users before Telegram messages are accepted as site updates

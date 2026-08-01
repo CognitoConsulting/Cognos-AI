@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+import json
 from uuid import uuid4
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models import WhatsAppMessage, WhatsAppProviderAccount
 
 
@@ -106,11 +110,26 @@ def queue_outbound_text_message(
     resolved_provider_account_id = (
         account.provider_account_id or account.phone_number_id if account else provider_account_id
     )
-    delivery_mode = "simulated" if resolved_provider in {"generic", "test"} else "queued"
-    processing_status = "sent" if delivery_mode == "simulated" else "queued"
-    provider_message_id = (
-        f"local-out-{uuid4()}" if delivery_mode == "simulated" else None
+    telegram_delivery = _send_telegram_message_if_configured(
+        resolved_provider,
+        to_phone,
+        message_text,
     )
+    delivery_mode = (
+        telegram_delivery["delivery_mode"]
+        if telegram_delivery
+        else "simulated"
+        if resolved_provider in {"generic", "test"}
+        else "queued"
+    )
+    processing_status = (
+        telegram_delivery["processing_status"]
+        if telegram_delivery
+        else "sent"
+        if delivery_mode == "simulated"
+        else "queued"
+    )
+    provider_message_id = _outbound_provider_message_id(delivery_mode, telegram_delivery)
 
     raw_payload = {
         "to": to_phone,
@@ -124,6 +143,8 @@ def queue_outbound_text_message(
             "Provider-specific outbound delivery is not configured yet. "
             "This message is logged for audit and future delivery processing."
         )
+    if telegram_delivery:
+        raw_payload["telegram_delivery"] = telegram_delivery
 
     message = WhatsAppMessage(
         company_id=company_id,
@@ -377,6 +398,77 @@ def _select_outbound_account(
 
 def _normalize_provider_name(provider_name: str) -> str:
     return provider_name.strip().lower().replace("-", "_")
+
+
+def _send_telegram_message_if_configured(
+    provider_name: str,
+    to_phone: str | None,
+    message_text: str,
+) -> dict[str, Any] | None:
+    if provider_name != "telegram":
+        return None
+
+    token = settings.telegram_bot_token.get_secret_value() if settings.telegram_bot_token else None
+    chat_id = _telegram_chat_id(to_phone)
+    if not token or not chat_id:
+        return {
+            "delivery_mode": "queued",
+            "processing_status": "queued",
+            "detail": "Telegram bot token or chat ID is not configured.",
+        }
+
+    request = Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=json.dumps({"chat_id": chat_id, "text": message_text}).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=settings.telegram_send_timeout_seconds) as response:
+            response_payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        return {
+            "delivery_mode": "telegram_error",
+            "processing_status": "send_failed",
+            "detail": f"Telegram API returned HTTP {exc.code}.",
+        }
+    except (TimeoutError, URLError, json.JSONDecodeError) as exc:
+        return {
+            "delivery_mode": "telegram_error",
+            "processing_status": "send_failed",
+            "detail": f"Telegram send failed: {exc.__class__.__name__}.",
+        }
+
+    return {
+        "delivery_mode": "telegram",
+        "processing_status": "sent" if response_payload.get("ok") else "send_failed",
+        "detail": "Telegram message sent." if response_payload.get("ok") else "Telegram API rejected the message.",
+        "telegram_message_id": (
+            (response_payload.get("result") or {}).get("message_id")
+            if isinstance(response_payload.get("result"), dict)
+            else None
+        ),
+    }
+
+
+def _outbound_provider_message_id(
+    delivery_mode: str,
+    telegram_delivery: dict[str, Any] | None,
+) -> str | None:
+    if delivery_mode == "simulated":
+        return f"local-out-{uuid4()}"
+    if telegram_delivery and telegram_delivery.get("telegram_message_id"):
+        return f"telegram-out-{telegram_delivery['telegram_message_id']}"
+    return None
+
+
+def _telegram_chat_id(to_phone: str | None) -> str | None:
+    if not to_phone:
+        return None
+    normalized = to_phone.strip()
+    if normalized.startswith("telegram:"):
+        return normalized.removeprefix("telegram:")
+    return normalized
 
 
 def _normalize_media_type(
