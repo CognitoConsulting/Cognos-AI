@@ -338,7 +338,7 @@ A company chooses whether to use platform-provided AI keys or its own AI keys.
 
 Should be supported in the product design. If full self-service setup is too much for the first pilot, the database and architecture should still support it from day one.
 
-## Workflow 13: Unknown activity learning
+## Workflow 13: Non-standard activity terminology verification
 
 ### User
 
@@ -350,7 +350,7 @@ A user sends a progress update with an activity term the assistant cannot confid
 
 ### Steps
 
-1. System stores the original message as an unknown-activity event.
+1. System stores the original message as a terminology-verification event.
 2. System checks the project/company activity master and known client aliases.
 3. If still unmatched, system asks AI to suggest:
    - activity meaning
@@ -359,13 +359,13 @@ A user sends a progress update with an activity term the assistant cannot confid
    - UOM
    - useful synonyms
 4. If configured, system may use web lookup as supporting evidence.
-5. Assistant asks the user or company admin to confirm the suggested meaning.
+5. Assistant asks the user to verify the non-standard term in a professional way. It should not say that the system is "learning."
 6. If confirmed, system adds the term to that client's activity master.
-7. Future messages from that client can use the learned term directly.
+7. Future messages from that client can use the verified term directly.
 8. If the same or similar term appears across multiple clients, system creates a global-master promotion candidate.
 9. Platform admin reviews and approves/rejects the candidate.
 10. Approved candidates update the default Cognos master.
 
 ### MVP requirement
 
-This can be P1 after the first pilot foundation, but the data model should allow it. The first MVP should at least preserve unmatched activities for review so learning is not lost.
+This is P1 after the first pilot foundation. The first useful slice should ask the user to verify the term immediately and add the confirmed term to the client/company activity master. Global-master promotion can wait for platform-admin review in a later version.

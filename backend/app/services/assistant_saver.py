@@ -10,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Activity,
+    ActivitySynonym,
     AssistantConversationState,
     ManpowerEntry,
     MaterialStockBalance,
@@ -19,6 +21,7 @@ from app.models import (
     ProjectUser,
     User,
 )
+from app.services.assistant_parser import ParsedAssistantMessage
 from app.services.construction_master import (
     MASTER_ACTIVITY_ALIASES,
     MASTER_UNIT_ALIASES,
@@ -49,6 +52,16 @@ AFFIRMATIVE_REPLIES = {
     "han",
     "theek hai",
     "sahi hai",
+}
+
+NEGATIVE_REPLIES = {
+    "no",
+    "n",
+    "nope",
+    "nah",
+    "nahi",
+    "nahin",
+    "galat",
 }
 
 CORRECTION_TERMS = {
@@ -206,6 +219,157 @@ class ConfirmationSaveResult:
 def is_affirmative_confirmation(message_text: str | None) -> bool:
     normalized = (message_text or "").strip().lower().strip(".! ")
     return normalized in AFFIRMATIVE_REPLIES
+
+
+def apply_verified_activity_aliases(
+    db: Session,
+    user: User,
+    parsed_message: ParsedAssistantMessage,
+) -> ParsedAssistantMessage:
+    """Apply company-specific verified activity terms before asking the user again."""
+    if parsed_message.intent != "progress":
+        return parsed_message
+    if "activity" not in (parsed_message.missing_fields or []):
+        return parsed_message
+
+    original_text = (parsed_message.extracted_data or {}).get("original_text")
+    matched_activity = _find_matching_verified_activity(db, user, original_text)
+    if not matched_activity:
+        return parsed_message
+
+    activity, matched_term = matched_activity
+    extracted_data = dict(parsed_message.extracted_data or {})
+    extracted_data["activity"] = activity.name
+    extracted_data["activity_id"] = str(activity.id)
+    extracted_data["verified_activity_term"] = matched_term
+    parsed_message.extracted_data = extracted_data
+    parsed_message.missing_fields = [
+        field for field in parsed_message.missing_fields if field != "activity"
+    ]
+    parsed_message.confidence = "medium" if parsed_message.missing_fields else "high"
+    parsed_message.validation_status = (
+        "missing_information" if parsed_message.missing_fields else "needs_confirmation"
+    )
+    parsed_message.next_action = (
+        "ask_missing_information" if parsed_message.missing_fields else "ask_confirmation"
+    )
+    parsed_message.assistant_summary = _build_progress_parse_summary(
+        extracted_data,
+        parsed_message.missing_fields,
+    )
+    return parsed_message
+
+
+def apply_activity_verification_reply(
+    db: Session,
+    user: User,
+    verification_text: str | None,
+) -> ConfirmationSaveResult:
+    pending_state = _find_latest_activity_verification_state(db, user)
+    if not pending_state:
+        return ConfirmationSaveResult(
+            handled=False,
+            processing_status="no_pending_activity_verification",
+            detail="No pending assistant activity verification request was found for this user.",
+        )
+
+    pending_data = dict(pending_state.pending_data or {})
+    activity_candidate = pending_data.get("activity_candidate")
+    normalized_reply = _normalize_reply(verification_text)
+    pending_state.last_user_message = verification_text
+    pending_state.updated_at = datetime.utcnow()
+
+    if normalized_reply in NEGATIVE_REPLIES:
+        pending_state.confirmation_prompt = (
+            "No problem. Please send the correct activity name I should record for this "
+            "progress update."
+        )
+        db.commit()
+        return ConfirmationSaveResult(
+            handled=True,
+            processing_status="awaiting_activity_verification",
+            detail="Activity candidate was rejected; waiting for corrected activity name.",
+            reply_text=pending_state.confirmation_prompt,
+        )
+
+    verified_activity_name = (
+        activity_candidate
+        if is_affirmative_confirmation(verification_text)
+        else _extract_verified_activity_name(verification_text)
+    )
+    if not verified_activity_name:
+        pending_state.confirmation_prompt = (
+            "Please confirm the activity name. You can reply Yes to use "
+            f"\"{activity_candidate}\", or send the correct activity name."
+        )
+        db.commit()
+        return ConfirmationSaveResult(
+            handled=True,
+            processing_status="awaiting_activity_verification",
+            detail="Activity verification reply did not contain a usable activity name.",
+            reply_text=pending_state.confirmation_prompt,
+        )
+
+    activity = _get_or_create_company_activity(
+        db=db,
+        user=user,
+        activity_name=verified_activity_name,
+    )
+    if activity_candidate:
+        _get_or_create_activity_synonym(
+            db=db,
+            user=user,
+            activity=activity,
+            synonym=activity_candidate,
+        )
+    if verified_activity_name != activity_candidate:
+        _get_or_create_activity_synonym(
+            db=db,
+            user=user,
+            activity=activity,
+            synonym=verified_activity_name,
+        )
+
+    pending_data["activity"] = activity.name
+    pending_data["activity_id"] = str(activity.id)
+    pending_data["verified_activity_term"] = activity_candidate or activity.name
+    pending_state.pending_data = pending_data
+
+    remaining_missing = [
+        field
+        for field in _remaining_missing_fields(pending_state.pending_intent, pending_data)
+        if field != "activity"
+    ]
+    pending_state.missing_fields = remaining_missing
+
+    if remaining_missing:
+        pending_state.status = "awaiting_missing_information"
+        pending_state.confirmation_prompt = _build_activity_verified_missing_information_prompt(
+            activity.name,
+            pending_state.pending_intent,
+            remaining_missing,
+        )
+        db.commit()
+        return ConfirmationSaveResult(
+            handled=True,
+            processing_status="awaiting_missing_information",
+            detail="Activity term was verified, but more fields are still required.",
+            reply_text=pending_state.confirmation_prompt,
+        )
+
+    pending_state.status = "awaiting_confirmation"
+    pending_state.confirmation_prompt = _build_activity_verified_confirmation_prompt(
+        activity.name,
+        pending_state.pending_intent,
+        pending_data,
+    )
+    db.commit()
+    return ConfirmationSaveResult(
+        handled=True,
+        processing_status="awaiting_confirmation_completed",
+        detail="Activity term was verified and the pending entry is ready for confirmation.",
+        reply_text=pending_state.confirmation_prompt,
+    )
 
 
 def apply_pending_confirmation_correction(
@@ -474,6 +638,166 @@ def _find_latest_missing_information_state(
         .where(AssistantConversationState.user_id == user.id)
         .where(AssistantConversationState.status == "awaiting_missing_information")
         .order_by(AssistantConversationState.updated_at.desc())
+    )
+
+
+def _find_latest_activity_verification_state(
+    db: Session,
+    user: User,
+) -> AssistantConversationState | None:
+    return db.scalar(
+        select(AssistantConversationState)
+        .where(AssistantConversationState.company_id == user.company_id)
+        .where(AssistantConversationState.user_id == user.id)
+        .where(AssistantConversationState.status == "awaiting_activity_verification")
+        .order_by(AssistantConversationState.updated_at.desc())
+    )
+
+
+def _find_matching_verified_activity(
+    db: Session,
+    user: User,
+    message_text: str | None,
+) -> tuple[Activity, str] | None:
+    normalized_message = _normalize_activity_phrase(message_text)
+    if not normalized_message or not user.company_id:
+        return None
+
+    candidates: list[tuple[Activity, str]] = []
+    activities = list(
+        db.scalars(
+            select(Activity)
+            .where(Activity.company_id == user.company_id)
+            .order_by(Activity.name.desc())
+        ).all()
+    )
+    candidates.extend((activity, activity.name) for activity in activities)
+
+    synonym_rows = db.execute(
+        select(Activity, ActivitySynonym.synonym)
+        .join(ActivitySynonym, ActivitySynonym.activity_id == Activity.id)
+        .where(Activity.company_id == user.company_id)
+    ).all()
+    candidates.extend((activity, synonym) for activity, synonym in synonym_rows)
+
+    matches = [
+        (activity, term)
+        for activity, term in candidates
+        if _phrase_in_text(_normalize_activity_phrase(term), normalized_message)
+    ]
+    if not matches:
+        return None
+    return max(matches, key=lambda match: len(_normalize_activity_phrase(match[1])))
+
+
+def _get_or_create_company_activity(
+    *,
+    db: Session,
+    user: User,
+    activity_name: str,
+) -> Activity:
+    normalized_name = _normalize_activity_phrase(activity_name)
+    activity = next(
+        (
+            existing
+            for existing in db.scalars(
+                select(Activity).where(Activity.company_id == user.company_id)
+            ).all()
+            if _normalize_activity_phrase(existing.name) == normalized_name
+        ),
+        None,
+    )
+    if activity:
+        return activity
+
+    activity = Activity(
+        company_id=user.company_id,
+        name=_title_activity_name(activity_name),
+        category="user_verified",
+    )
+    db.add(activity)
+    db.flush()
+    return activity
+
+
+def _get_or_create_activity_synonym(
+    *,
+    db: Session,
+    user: User,
+    activity: Activity,
+    synonym: str,
+) -> ActivitySynonym | None:
+    normalized_synonym = _normalize_activity_phrase(synonym)
+    if not normalized_synonym:
+        return None
+
+    existing_synonym = next(
+        (
+            existing
+            for existing in db.scalars(
+                select(ActivitySynonym)
+                .where(ActivitySynonym.company_id == user.company_id)
+                .where(ActivitySynonym.activity_id == activity.id)
+            ).all()
+            if _normalize_activity_phrase(existing.synonym) == normalized_synonym
+        ),
+        None,
+    )
+    if existing_synonym:
+        return existing_synonym
+
+    activity_synonym = ActivitySynonym(
+        company_id=user.company_id,
+        activity_id=activity.id,
+        synonym=synonym.strip(),
+        language=None,
+    )
+    db.add(activity_synonym)
+    db.flush()
+    return activity_synonym
+
+
+def _extract_verified_activity_name(verification_text: str | None) -> str | None:
+    text = (verification_text or "").strip()
+    if not text:
+        return None
+    named_value = _extract_named_value(text, ["activity", "work", "kaam"])
+    if named_value:
+        return named_value
+
+    cleaned = re.sub(
+        r"\b(?:record|use|activity|work|kaam|as|is|it is|should be|correct|name)\b",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    cleaned = " ".join(cleaned.strip(" .,!-_:").split())
+    if _normalize_activity_phrase(cleaned) in AFFIRMATIVE_REPLIES | NEGATIVE_REPLIES:
+        return None
+    return cleaned or None
+
+
+def _normalize_reply(value: str | None) -> str:
+    return " ".join((value or "").strip().lower().strip(".! ").split())
+
+
+def _normalize_activity_phrase(value: str | None) -> str:
+    normalized = re.sub(r"[^a-z0-9]+", " ", (value or "").lower())
+    return " ".join(normalized.split())
+
+
+def _phrase_in_text(normalized_phrase: str, normalized_text: str) -> bool:
+    if not normalized_phrase:
+        return False
+    return bool(re.search(rf"(?<!\w){re.escape(normalized_phrase)}(?!\w)", normalized_text))
+
+
+def _title_activity_name(activity_name: str) -> str:
+    normalized = " ".join(activity_name.strip().split())
+    small_words = {"and", "for", "in", "of", "to"}
+    return " ".join(
+        word if word.lower() in small_words else word.capitalize()
+        for word in normalized.split()
     )
 
 
@@ -851,6 +1175,32 @@ def _build_completed_missing_information_prompt(intent: str, pending_data: dict)
     )
 
 
+def _build_activity_verified_confirmation_prompt(
+    activity_name: str,
+    intent: str,
+    pending_data: dict,
+) -> str:
+    return (
+        f"Thanks. I'll record this activity as \"{activity_name}\" for this company.\n\n"
+        f"Here is the {_readable_intent(intent)} entry:\n"
+        f"{_summarize_pending_data(pending_data)}\n\n"
+        "Reply Yes to save it, or tell me what to change."
+    )
+
+
+def _build_activity_verified_missing_information_prompt(
+    activity_name: str,
+    intent: str,
+    remaining_missing: list[str],
+) -> str:
+    readable_missing = ", ".join(_humanize_missing_field(field) for field in remaining_missing)
+    return (
+        f"Thanks. I'll record this activity as \"{activity_name}\" for this company. "
+        f"I still need {readable_missing} for this {_readable_intent(intent)} entry. "
+        "Please send just that detail."
+    )
+
+
 def _build_missing_information_followup_prompt(
     intent: str,
     remaining_missing: list[str],
@@ -894,6 +1244,20 @@ def _summarize_pending_data(pending_data: dict) -> str:
         return f"{base_summary}\n{calculation_summary}" if calculation_summary else base_summary
 
     return "I found the structured details, but they need review before saving."
+
+
+def _build_progress_parse_summary(extracted_data: dict, missing_fields: list[str]) -> str:
+    if missing_fields:
+        missing_text = ", ".join(_humanize_missing_field(field) for field in missing_fields)
+        return f"I understood this as progress, but I still need {missing_text}."
+
+    activity = extracted_data.get("activity")
+    quantity = _format_quantity(extracted_data.get("quantity"))
+    unit = extracted_data.get("unit")
+    location = extracted_data.get("location")
+    calculation_summary = format_calculation_summary(extracted_data)
+    base_summary = f"I read this as progress: {activity}, {quantity} {unit} at {location}."
+    return f"{base_summary} {calculation_summary}" if calculation_summary else base_summary
 
 
 def _humanize_missing_field(field: str) -> str:

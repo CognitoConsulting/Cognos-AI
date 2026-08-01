@@ -204,20 +204,20 @@ To avoid routing a site update to the wrong company or project, one WhatsApp pho
 
 If a real person works across multiple companies later, that should be handled deliberately with cross-company membership rules, not accidental duplicate phone records.
 
-## Decision 17: Activity learning should be human-approved
+## Decision 17: Activity terminology verification should be human-approved
 
 Reason:
 
 The assistant will encounter real site language that is not present in the default master or a client's uploaded project knowledgebase.
 
-The system should learn from this, but AI/web suggestions must not directly become official master data without review.
+The system should improve from this over time, but users should experience it as professional terminology verification, not as the assistant saying it is "learning." AI/web suggestions must not directly become official master data without review.
 
 Rules:
 
 - client project/company knowledgebase is checked first
 - if no activity match is found, AI may suggest a definition, trade, UOM, and synonyms
 - web lookup may be used as supporting evidence where configured
-- user or company admin confirmation is required before adding the term to that client's master
+- user confirmation can add the term to that client's master for future entries
 - repeated usage across multiple clients should create a global-master promotion candidate
 - platform admin approval is required before updating the default Cognos master
 - client-specific aliases should remain client-specific unless promoted

@@ -546,7 +546,7 @@ Dependencies:
 - company settings
 - secrets management
 
-### 6.5 Activity learning loop
+### 6.5 Activity terminology verification
 
 Priority: P1 for pilot, P0 once multiple clients are live
 
@@ -560,19 +560,20 @@ Acceptance criteria:
 - system checks the client's project/company activity master first
 - if no match is found, system can ask AI to suggest a likely activity definition, trade, UOM, and possible synonyms
 - optional web lookup can be used only as supporting evidence, not as final authority
-- assistant shares the suggested definition with the user or company admin for confirmation
+- assistant asks the user to verify the non-standard term in a professional way
+- assistant should not tell the user that it is "learning" or "training"
 - confirmed activity/synonym is added to that client's activity master
 - unconfirmed AI/web suggestions are not used as official master data
-- each learning event stores original user text, suggested mapping, confidence, source, reviewer, and approval status
+- each terminology-verification event stores original user text, suggested mapping, confidence, source, reviewer, and approval status
 - if similar language appears across multiple clients, system creates a global-master promotion candidate
 - platform admin reviews global promotion candidates before updating the default Cognos master
 - global master updates should not overwrite a client's local custom terminology
-- dashboard should show client-specific learned terms and pending suggestions
+- dashboard should show client-specific verified terms and pending suggestions
 
 Recommended workflow:
 
 1. User sends an unknown activity.
-2. Assistant says it is not fully sure and asks a confirmation question.
+2. Assistant asks the user to verify the work term.
 3. AI suggests a definition and likely UOM.
 4. User/admin confirms or corrects it.
 5. System adds the term to the client master.
