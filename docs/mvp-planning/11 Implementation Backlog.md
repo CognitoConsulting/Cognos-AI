@@ -370,6 +370,12 @@ Acceptance criteria:
 - invalid or unclear entries trigger clarification
 - unresolved entries can be saved as `needs review` or `unmatched`
 
+Implementation note:
+
+- First foundation slice stores non-blocking `knowledgebase_validation` metadata on assistant parse results for progress and material entries.
+- The first slice resolves the single available project, checks company activities/synonyms, units, project locations, BOQ, and schedule where configured, and appends clear warnings to confirmation prompts.
+- Stricter clarification flows, multi-project post-selection validation, manpower validation, and dashboard review of validation warnings remain future slices.
+
 Dependencies:
 
 - project knowledgebase upload
