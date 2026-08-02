@@ -3289,16 +3289,17 @@ function WhatsAppAuditPanel({
       </section>
 
       <ReportingTable
-        title="WhatsApp message log"
-        emptyMessage="No WhatsApp messages have been logged for this company yet."
-        helper="Company-level audit trail for inbound webhooks and outbound assistant/system replies."
-        columns={["Received", "Direction", "Phone", "Status", "Provider", "Message"]}
+        title="Messaging log"
+        emptyMessage="No WhatsApp or Telegram messages have been logged for this company yet."
+        helper="Company-level audit trail. For Telegram, the phone/chat field appears as telegram:<chat_id>; use that number when creating a Telegram mapping."
+        columns={["Received", "Direction", "Phone / chat", "Status", "Provider", "Provider account", "Message"]}
         rows={messages.map((message) => [
           formatDateTime(message.received_at),
           formatRole(message.direction),
           message.phone ?? "-",
           formatRole(message.processing_status),
           message.provider_name,
+          message.provider_account_id ?? "-",
           truncateText(message.message_text ?? "-", 90),
         ])}
       />
