@@ -20,6 +20,38 @@ Assistant parser regression: 8/8 passed
 
 This script does not change the database. It only checks the parser logic.
 
+## How to run the end-to-end workflow smoke test
+
+From the repository root, with the local backend running:
+
+```bash
+python scripts/run_assistant_workflow_smoke.py
+```
+
+Expected result:
+
+```text
+Assistant workflow smoke: all checks passed
+```
+
+This script creates a fresh smoke-test company, project, owner, and site engineer in the local development database.
+
+It checks the real workflow:
+
+1. inbound site message arrives through the generic WhatsApp-style webhook
+2. assistant asks for confirmation
+3. user replies `Yes`
+4. confirmed record is saved
+5. reporting APIs return the saved record
+
+Current workflow smoke coverage:
+
+- progress save with footing count and concrete volume calculation
+- manpower save with plural trade terms such as `masons` and `helpers`
+- material received save
+- material issued save
+- stock balance update after material movement
+
 ## Current test cases
 
 | User message | What the assistant should understand | Expected behavior |
@@ -68,4 +100,10 @@ They do not check:
 - dashboard display
 - WhatsApp or Telegram delivery
 
-Those full workflow checks should be tested through the dashboard Assistant Sandbox or a separate end-to-end test script later.
+The first separate workflow smoke script now exists at:
+
+```text
+scripts/run_assistant_workflow_smoke.py
+```
+
+Dashboard display and real WhatsApp/Telegram delivery should still be tested through the dashboard Assistant Sandbox and provider-specific pilot testing.

@@ -65,6 +65,7 @@ Current foundation includes:
 - first rule-based assistant parser foundation
 - first construction-aware assistant response foundation with cleaner confirmation and missing-detail prompts
 - first assistant parser regression test pack for preserving field-language learnings
+- first assistant workflow smoke test covering message confirmation, saved reporting records, and material stock update
 - assistant confirmation/missing-information conversation state foundation
 - provider-neutral outbound WhatsApp reply logging with generic/test simulated delivery
 - temporary Telegram provider adapter foundation for pilot chat testing before WhatsApp API access is finalized
