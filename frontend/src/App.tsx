@@ -1388,6 +1388,37 @@ export function App() {
     }
   }
 
+  async function handleToggleTelegramIdentityStatus(identity: MessagingIdentity) {
+    if (!selectedCompanyId) {
+      return;
+    }
+
+    const nextStatus = identity.status === "active" ? "inactive" : "active";
+    setWhatsAppMessage("");
+    setWhatsAppErrorMessage("");
+    try {
+      const updatedIdentity = await updateMessagingIdentity(
+        selectedCompanyId,
+        accessToken,
+        identity.id,
+        {
+          displayName: identity.display_name ?? "",
+          status: nextStatus,
+        },
+      );
+      setMessagingIdentities((existingIdentities) =>
+        existingIdentities.map((existingIdentity) =>
+          existingIdentity.id === updatedIdentity.id ? updatedIdentity : existingIdentity,
+        ),
+      );
+      setWhatsAppMessage(`Telegram mapping marked ${formatRole(updatedIdentity.status)}.`);
+    } catch (error) {
+      setWhatsAppErrorMessage(
+        error instanceof Error ? error.message : "Could not update Telegram mapping.",
+      );
+    }
+  }
+
   if (!accessToken) {
     return (
       <main className="login-page">
@@ -1628,6 +1659,7 @@ export function App() {
             onCreateProviderAccount={handleCreateWhatsAppProviderAccount}
             onTelegramIdentityFormChange={setTelegramIdentityForm}
             onCreateTelegramIdentity={handleCreateTelegramIdentity}
+            onToggleTelegramIdentityStatus={handleToggleTelegramIdentityStatus}
             onRefresh={handleRefreshWhatsAppMessages}
             onOpenVoiceNote={handleOpenVoiceNote}
             onDownloadVoiceNote={handleDownloadVoiceNote}
@@ -3041,6 +3073,7 @@ function WhatsAppAuditPanel({
   onCreateProviderAccount,
   onTelegramIdentityFormChange,
   onCreateTelegramIdentity,
+  onToggleTelegramIdentityStatus,
   onRefresh,
   onOpenVoiceNote,
   onDownloadVoiceNote,
@@ -3058,6 +3091,7 @@ function WhatsAppAuditPanel({
   onCreateProviderAccount: (event: FormEvent<HTMLFormElement>) => void;
   onTelegramIdentityFormChange: (form: typeof emptyTelegramIdentityForm) => void;
   onCreateTelegramIdentity: (event: FormEvent<HTMLFormElement>) => void;
+  onToggleTelegramIdentityStatus: (identity: MessagingIdentity) => void;
   onRefresh: () => void;
   onOpenVoiceNote: (voiceNote: VoiceNote) => void;
   onDownloadVoiceNote: (voiceNote: VoiceNote) => void;
@@ -3264,7 +3298,14 @@ function WhatsAppAuditPanel({
           title="Telegram user mappings"
           emptyMessage="No Telegram chats have been mapped to Cognos users yet."
           helper="Temporary pilot mappings that let Telegram chat IDs behave like known Cognos site users."
-          columns={["Cognos user", "Telegram user ID", "Telegram chat ID", "Display name", "Status"]}
+          columns={[
+            "Cognos user",
+            "Telegram user ID",
+            "Telegram chat ID",
+            "Display name",
+            "Status",
+            "Action",
+          ]}
           rows={telegramIdentities.map((identity) => {
             const mappedUser = companyUsers.find((user) => user.id === identity.user_id);
             return [
@@ -3273,6 +3314,13 @@ function WhatsAppAuditPanel({
               identity.provider_chat_id,
               identity.display_name ?? "-",
               formatRole(identity.status),
+              <button
+                type="button"
+                className="table-action-button"
+                onClick={() => onToggleTelegramIdentityStatus(identity)}
+              >
+                {identity.status === "active" ? "Deactivate" : "Reactivate"}
+              </button>,
             ];
           })}
         />
@@ -4131,6 +4179,25 @@ async function createMessagingIdentity(
         provider_chat_id: form.providerChatId.trim(),
         display_name: form.displayName.trim() || null,
         status: form.status,
+      }),
+    },
+  );
+}
+
+async function updateMessagingIdentity(
+  companyId: string,
+  accessToken: string,
+  identityId: string,
+  updates: { displayName?: string; status?: string },
+): Promise<MessagingIdentity> {
+  return apiRequest<MessagingIdentity>(
+    `/api/companies/${companyId}/messaging-identities/${identityId}`,
+    accessToken,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        display_name: updates.displayName?.trim() || null,
+        status: updates.status,
       }),
     },
   );

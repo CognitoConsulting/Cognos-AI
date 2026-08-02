@@ -15,6 +15,11 @@ class MessagingIdentityCreate(BaseModel):
     status: str = Field(default="active", max_length=50)
 
 
+class MessagingIdentityUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=255)
+    status: str | None = Field(default=None, max_length=50)
+
+
 class MessagingIdentityRead(ORMBaseModel):
     id: UUID
     company_id: UUID
