@@ -43,6 +43,10 @@ Local development setup:
 
 - `docs/LOCAL_DEVELOPMENT.md`
 
+Temporary Telegram assistant testing:
+
+- `docs/TELEGRAM_TESTING.md`
+
 Current foundation includes:
 
 - backend health check

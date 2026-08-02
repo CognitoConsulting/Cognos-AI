@@ -104,13 +104,7 @@ def process_inbound_text_channel_message(
         _queue_assistant_reply(
             db,
             message,
-            (
-                "This Telegram chat is not linked to a Cognos AI user yet. "
-                "Please ask your company admin to map your Telegram chat ID before sending "
-                "site updates."
-            )
-            if message.company_id
-            else None,
+            _unknown_user_reply(message) if message.company_id else None,
             reason="unknown_user",
         )
         db.commit()
@@ -325,6 +319,33 @@ def _resolve_user_from_identity(db: Session, identity: MessagingIdentity | None)
     if not user or not user.is_active or user.company_id != identity.company_id:
         return None
     return user
+
+
+def _unknown_user_reply(message: WhatsAppMessage) -> str:
+    if message.provider_name == "telegram":
+        telegram_meta = (message.raw_provider_payload or {}).get("_cognos_telegram") or {}
+        chat_id = telegram_meta.get("chat_id") or _telegram_chat_id_from_phone(message.phone)
+        provider_user_id = telegram_meta.get("provider_user_id") or chat_id
+        return (
+            "This Telegram chat is not linked to a Cognos AI user yet.\n\n"
+            "Please share these details with your company admin so they can map your chat in "
+            "the Cognos AI dashboard:\n"
+            f"Telegram user ID: {provider_user_id or '-'}\n"
+            f"Telegram chat ID: {chat_id or '-'}"
+        )
+
+    return (
+        "This chat is not linked to a Cognos AI user yet. "
+        "Please ask your company admin to map your chat before sending site updates."
+    )
+
+
+def _telegram_chat_id_from_phone(phone: str | None) -> str | None:
+    if not phone:
+        return None
+    if phone.startswith("telegram:"):
+        return phone.removeprefix("telegram:")
+    return phone
 
 
 def _find_existing_message(
