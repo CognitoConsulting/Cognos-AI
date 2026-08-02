@@ -51,6 +51,12 @@ Assistant regression testing:
 
 - `docs/ASSISTANT_REGRESSION_TESTS.md`
 
+GitHub pull request checks:
+
+- backend compile and assistant parser regression
+- frontend production build
+- Docker-backed assistant workflow smoke test
+
 Current foundation includes:
 
 - backend health check
@@ -65,6 +71,8 @@ Current foundation includes:
 - first rule-based assistant parser foundation
 - first construction-aware assistant response foundation with cleaner confirmation and missing-detail prompts
 - first assistant parser regression test pack for preserving field-language learnings
+- first assistant workflow smoke test covering message confirmation, saved reporting records, and material stock update
+- first GitHub Actions CI workflow for backend, frontend, parser regression, and assistant workflow smoke checks
 - assistant confirmation/missing-information conversation state foundation
 - provider-neutral outbound WhatsApp reply logging with generic/test simulated delivery
 - temporary Telegram provider adapter foundation for pilot chat testing before WhatsApp API access is finalized
