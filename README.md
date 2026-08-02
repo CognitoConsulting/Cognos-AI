@@ -58,6 +58,7 @@ Current foundation includes:
 - first construction-aware assistant response foundation with cleaner confirmation and missing-detail prompts
 - assistant confirmation/missing-information conversation state foundation
 - provider-neutral outbound WhatsApp reply logging with generic/test simulated delivery
+- temporary Telegram provider adapter foundation for pilot chat testing before WhatsApp API access is finalized
 - daily WhatsApp summary foundation with configurable 7 PM local default, preview, manual send, and send audit records
 - automatic in-app daily summary scheduler that checks local project time and sends each project summary once per day
 - reporting record tables for progress, manpower, materials, stock balances, and media/proof files
@@ -107,6 +108,7 @@ Current foundation includes:
 - Database: PostgreSQL
 - Dashboard: modern web frontend
 - WhatsApp: provider-flexible adapter, ready for Meta WhatsApp Cloud API or another provider
+- Temporary testing channel: Telegram bot adapter, so field-style chat testing can start before WhatsApp webhook approval
 - AI: platform-managed keys or company-owned keys
 - Media: object storage
 

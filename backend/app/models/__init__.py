@@ -10,6 +10,7 @@ from app.models.knowledgebase import (
     ProjectScheduleItem,
     Unit,
 )
+from app.models.messaging import MessagingIdentity
 from app.models.project import Project
 from app.models.project_user import ProjectUser
 from app.models.reporting import (
@@ -35,6 +36,7 @@ __all__ = [
     "ManpowerEntry",
     "MaterialStockBalance",
     "MaterialTransaction",
+    "MessagingIdentity",
     "MediaFile",
     "Project",
     "ProjectKnowledgeUpload",

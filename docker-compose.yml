@@ -28,6 +28,7 @@ services:
       DATABASE_URL: postgresql+psycopg://cognos:cognos@db:5432/cognos_ai
       DAILY_SUMMARY_SCHEDULER_ENABLED: "true"
       DAILY_SUMMARY_SCHEDULER_INTERVAL_SECONDS: 60
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     ports:
       - "8000:8000"
     volumes:
