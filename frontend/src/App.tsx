@@ -142,6 +142,19 @@ type WhatsAppProviderAccount = {
   created_at: string;
 };
 
+type MessagingIdentity = {
+  id: string;
+  company_id: string;
+  user_id: string;
+  provider_name: string;
+  provider_user_id: string;
+  provider_chat_id: string;
+  display_name: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
 type VoiceNote = {
   id: string;
   company_id: string;
@@ -479,6 +492,14 @@ const emptyWhatsAppProviderForm = {
   status: "active",
 };
 
+const emptyTelegramIdentityForm = {
+  userId: "",
+  providerUserId: "",
+  providerChatId: "",
+  displayName: "",
+  status: "active",
+};
+
 const emptyAiConfigurationForm = {
   aiKeyMode: "platform_managed",
   aiSubscriptionEnabled: false,
@@ -526,6 +547,7 @@ export function App() {
   const [dailySummaryPreview, setDailySummaryPreview] = useState<DailySummaryPreview | null>(null);
   const [dailySummaryMessages, setDailySummaryMessages] = useState<DailySummaryMessage[]>([]);
   const [whatsAppProviderAccounts, setWhatsAppProviderAccounts] = useState<WhatsAppProviderAccount[]>([]);
+  const [messagingIdentities, setMessagingIdentities] = useState<MessagingIdentity[]>([]);
   const [whatsAppMessages, setWhatsAppMessages] = useState<WhatsAppAuditMessage[]>([]);
   const [voiceNotes, setVoiceNotes] = useState<VoiceNote[]>([]);
   const [assistantParseResults, setAssistantParseResults] = useState<AssistantParseResult[]>([]);
@@ -534,6 +556,7 @@ export function App() {
   >([]);
   const [dailySummaryForm, setDailySummaryForm] = useState(emptyDailySummaryForm);
   const [whatsAppProviderForm, setWhatsAppProviderForm] = useState(emptyWhatsAppProviderForm);
+  const [telegramIdentityForm, setTelegramIdentityForm] = useState(emptyTelegramIdentityForm);
   const [aiConfigurationForm, setAiConfigurationForm] = useState(emptyAiConfigurationForm);
   const [assistantSandboxForm, setAssistantSandboxForm] = useState(emptyAssistantSandboxForm);
   const [assistantSandboxTurns, setAssistantSandboxTurns] = useState<AssistantSandboxTurn[]>([]);
@@ -725,20 +748,23 @@ export function App() {
   useEffect(() => {
     if (!selectedCompanyId || !currentUser || !isCompanyAdmin(currentUser.role)) {
       setWhatsAppProviderAccounts([]);
+      setMessagingIdentities([]);
       setWhatsAppMessages([]);
       setVoiceNotes([]);
       return;
     }
 
     loadWhatsAppWorkspace(selectedCompanyId, accessToken)
-      .then(({ providerAccounts, messages, voiceNotes }) => {
+      .then(({ providerAccounts, messagingIdentities, messages, voiceNotes }) => {
         setWhatsAppProviderAccounts(providerAccounts);
+        setMessagingIdentities(messagingIdentities);
         setWhatsAppMessages(messages);
         setVoiceNotes(voiceNotes);
         setWhatsAppErrorMessage("");
       })
       .catch((error: Error) => {
         setWhatsAppProviderAccounts([]);
+        setMessagingIdentities([]);
         setWhatsAppMessages([]);
         setVoiceNotes([]);
         setWhatsAppErrorMessage(error.message);
@@ -786,6 +812,16 @@ export function App() {
       }));
     }
   }, [assistantSandboxForm.userPhone, companyUsers, currentUser]);
+
+  useEffect(() => {
+    const defaultMessagingUser = companyUsers.find((user) => user.is_active);
+    if (!telegramIdentityForm.userId && defaultMessagingUser?.id) {
+      setTelegramIdentityForm((form) => ({
+        ...form,
+        userId: defaultMessagingUser.id,
+      }));
+    }
+  }, [telegramIdentityForm.userId, companyUsers]);
 
   const filteredData = useMemo(
     () => filterReportingData(reportingData, fromDate, toDate),
@@ -1087,15 +1123,16 @@ export function App() {
     setWhatsAppMessage("");
     setWhatsAppErrorMessage("");
     try {
-      const { providerAccounts, messages, voiceNotes } = await loadWhatsAppWorkspace(
+      const { providerAccounts, messagingIdentities, messages, voiceNotes } = await loadWhatsAppWorkspace(
         selectedCompanyId,
         accessToken,
       );
       setWhatsAppProviderAccounts(providerAccounts);
+      setMessagingIdentities(messagingIdentities);
       setWhatsAppMessages(messages);
       setVoiceNotes(voiceNotes);
       setWhatsAppMessage(
-        `Loaded ${providerAccounts.length} provider account(s), ${messages.length} message(s), and ${voiceNotes.length} voice note(s).`,
+        `Loaded ${providerAccounts.length} provider account(s), ${messagingIdentities.length} Telegram mapping(s), ${messages.length} message(s), and ${voiceNotes.length} voice note(s).`,
       );
     } catch (error) {
       setWhatsAppErrorMessage(
@@ -1235,13 +1272,14 @@ export function App() {
         messageText: assistantSandboxForm.messageText.trim(),
         providerAccountId: assistantSandboxForm.providerAccountId.trim() || "local-test-account",
       });
-      const [{ providerAccounts, messages, voiceNotes }, { parseResults, conversationStates }] =
+      const [{ providerAccounts, messagingIdentities, messages, voiceNotes }, { parseResults, conversationStates }] =
         await Promise.all([
           loadWhatsAppWorkspace(selectedCompanyId, accessToken),
           loadAssistantAuditWorkspace(selectedCompanyId, accessToken),
         ]);
       const assistantReply = findLatestAssistantReply(messages, assistantSandboxForm.userPhone);
       setWhatsAppProviderAccounts(providerAccounts);
+      setMessagingIdentities(messagingIdentities);
       setWhatsAppMessages(messages);
       setVoiceNotes(voiceNotes);
       setAssistantParseResults(parseResults);
@@ -1319,6 +1357,33 @@ export function App() {
     } catch (error) {
       setWhatsAppErrorMessage(
         error instanceof Error ? error.message : "Could not create WhatsApp provider account.",
+      );
+    }
+  }
+
+  async function handleCreateTelegramIdentity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompanyId || !telegramIdentityForm.userId) {
+      return;
+    }
+
+    setWhatsAppMessage("");
+    setWhatsAppErrorMessage("");
+    try {
+      const identity = await createMessagingIdentity(
+        selectedCompanyId,
+        accessToken,
+        telegramIdentityForm,
+      );
+      setMessagingIdentities((existingIdentities) => [identity, ...existingIdentities]);
+      setTelegramIdentityForm({
+        ...emptyTelegramIdentityForm,
+        userId: telegramIdentityForm.userId,
+      });
+      setWhatsAppMessage("Telegram chat mapped to Cognos user.");
+    } catch (error) {
+      setWhatsAppErrorMessage(
+        error instanceof Error ? error.message : "Could not create Telegram mapping.",
       );
     }
   }
@@ -1552,12 +1617,17 @@ export function App() {
           <WhatsAppAuditPanel
             providerAccounts={whatsAppProviderAccounts}
             providerForm={whatsAppProviderForm}
+            telegramIdentities={messagingIdentities}
+            telegramIdentityForm={telegramIdentityForm}
+            companyUsers={companyUsers}
             messages={whatsAppMessages}
             voiceNotes={voiceNotes}
             whatsAppMessage={whatsAppMessage}
             whatsAppErrorMessage={whatsAppErrorMessage}
             onProviderFormChange={setWhatsAppProviderForm}
             onCreateProviderAccount={handleCreateWhatsAppProviderAccount}
+            onTelegramIdentityFormChange={setTelegramIdentityForm}
+            onCreateTelegramIdentity={handleCreateTelegramIdentity}
             onRefresh={handleRefreshWhatsAppMessages}
             onOpenVoiceNote={handleOpenVoiceNote}
             onDownloadVoiceNote={handleDownloadVoiceNote}
@@ -2960,39 +3030,51 @@ function DailySummaryManagementPanel({
 function WhatsAppAuditPanel({
   providerAccounts,
   providerForm,
+  telegramIdentities,
+  telegramIdentityForm,
+  companyUsers,
   messages,
   voiceNotes,
   whatsAppMessage,
   whatsAppErrorMessage,
   onProviderFormChange,
   onCreateProviderAccount,
+  onTelegramIdentityFormChange,
+  onCreateTelegramIdentity,
   onRefresh,
   onOpenVoiceNote,
   onDownloadVoiceNote,
 }: {
   providerAccounts: WhatsAppProviderAccount[];
   providerForm: typeof emptyWhatsAppProviderForm;
+  telegramIdentities: MessagingIdentity[];
+  telegramIdentityForm: typeof emptyTelegramIdentityForm;
+  companyUsers: CompanyUser[];
   messages: WhatsAppAuditMessage[];
   voiceNotes: VoiceNote[];
   whatsAppMessage: string;
   whatsAppErrorMessage: string;
   onProviderFormChange: (form: typeof emptyWhatsAppProviderForm) => void;
   onCreateProviderAccount: (event: FormEvent<HTMLFormElement>) => void;
+  onTelegramIdentityFormChange: (form: typeof emptyTelegramIdentityForm) => void;
+  onCreateTelegramIdentity: (event: FormEvent<HTMLFormElement>) => void;
   onRefresh: () => void;
   onOpenVoiceNote: (voiceNote: VoiceNote) => void;
   onDownloadVoiceNote: (voiceNote: VoiceNote) => void;
 }) {
   const auditCards = buildWhatsAppAuditCards(messages);
+  const activeUsers = companyUsers.filter((user) => user.is_active);
 
   return (
     <section className="management-section" id="whatsapp">
       <div className="section-heading reporting-heading">
         <div>
-          <p className="eyebrow">WhatsApp audit</p>
-          <h3>Review inbound and outbound message logs</h3>
+          <p className="eyebrow">Messaging setup and audit</p>
+          <h3>Connect chat providers and review message logs</h3>
           <p>
-            Use this during pilots to confirm whether WhatsApp messages were received, parsed,
-            queued, simulated, sent, or blocked because of user/provider issues.
+            Use this during pilots to configure WhatsApp or temporary Telegram testing, confirm
+            whether messages were received, parsed, queued, simulated, sent, or blocked because of
+            user/provider issues.
           </p>
         </div>
         <div className="button-row">
@@ -3009,8 +3091,8 @@ function WhatsAppAuditPanel({
         <article className="panel">
           <h3>Add provider account</h3>
           <p>
-            Use `generic` for local testing. When Meta WhatsApp Cloud API details are final, add a
-            `meta_cloud_api` account with the phone number ID/provider account ID.
+            Use `generic` for local dashboard testing, `telegram` for temporary Telegram chat
+            testing, and `meta_cloud_api` when Meta WhatsApp Cloud API details are final.
           </p>
           <form className="stacked-form" onSubmit={onCreateProviderAccount}>
             <label>
@@ -3022,6 +3104,7 @@ function WhatsAppAuditPanel({
                 }
               >
                 <option value="generic">Generic / local test</option>
+                <option value="telegram">Telegram temporary test</option>
                 <option value="meta_cloud_api">Meta WhatsApp Cloud API</option>
                 <option value="test">Test provider</option>
               </select>
@@ -3078,9 +3161,94 @@ function WhatsAppAuditPanel({
           </form>
         </article>
 
+        <article className="panel">
+          <h3>Map Telegram chat to user</h3>
+          <p>
+            Telegram messages are accepted only after the Telegram user/chat ID is mapped to a
+            Cognos user. Ask the tester to send `/start` to the bot, then copy their Telegram IDs
+            from the bot/logs into this form.
+          </p>
+          <form className="stacked-form" onSubmit={onCreateTelegramIdentity}>
+            <label>
+              Cognos user
+              <select
+                value={telegramIdentityForm.userId}
+                onChange={(event) =>
+                  onTelegramIdentityFormChange({
+                    ...telegramIdentityForm,
+                    userId: event.target.value,
+                  })
+                }
+              >
+                {activeUsers.length === 0 ? <option value="">No active users available</option> : null}
+                {activeUsers.map((user) => (
+                  <option value={user.id} key={user.id}>
+                    {user.name} - {formatRole(user.role)} - {user.phone}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Telegram user ID
+              <input
+                value={telegramIdentityForm.providerUserId}
+                onChange={(event) =>
+                  onTelegramIdentityFormChange({
+                    ...telegramIdentityForm,
+                    providerUserId: event.target.value,
+                  })
+                }
+                placeholder="Example: 777001"
+              />
+            </label>
+            <label>
+              Telegram chat ID
+              <input
+                value={telegramIdentityForm.providerChatId}
+                onChange={(event) =>
+                  onTelegramIdentityFormChange({
+                    ...telegramIdentityForm,
+                    providerChatId: event.target.value,
+                  })
+                }
+                placeholder="Usually same as user ID for private chat"
+              />
+            </label>
+            <label>
+              Display name
+              <input
+                value={telegramIdentityForm.displayName}
+                onChange={(event) =>
+                  onTelegramIdentityFormChange({
+                    ...telegramIdentityForm,
+                    displayName: event.target.value,
+                  })
+                }
+                placeholder="Optional tester name"
+              />
+            </label>
+            <label>
+              Status
+              <select
+                value={telegramIdentityForm.status}
+                onChange={(event) =>
+                  onTelegramIdentityFormChange({
+                    ...telegramIdentityForm,
+                    status: event.target.value,
+                  })
+                }
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </label>
+            <button type="submit">Create Telegram mapping</button>
+          </form>
+        </article>
+
         <ReportingTable
           title="Provider accounts"
-          emptyMessage="No WhatsApp provider accounts have been configured yet."
+          emptyMessage="No messaging provider accounts have been configured yet."
           helper="Provider configuration used to connect inbound webhooks and outbound message logs."
           columns={["Provider", "Account ID", "Phone number ID", "Status", "Created"]}
           rows={providerAccounts.map((account) => [
@@ -3090,6 +3258,23 @@ function WhatsAppAuditPanel({
             formatRole(account.status),
             formatDateTime(account.created_at),
           ])}
+        />
+
+        <ReportingTable
+          title="Telegram user mappings"
+          emptyMessage="No Telegram chats have been mapped to Cognos users yet."
+          helper="Temporary pilot mappings that let Telegram chat IDs behave like known Cognos site users."
+          columns={["Cognos user", "Telegram user ID", "Telegram chat ID", "Display name", "Status"]}
+          rows={telegramIdentities.map((identity) => {
+            const mappedUser = companyUsers.find((user) => user.id === identity.user_id);
+            return [
+              mappedUser ? `${mappedUser.name} (${formatRole(mappedUser.role)})` : identity.user_id,
+              identity.provider_user_id,
+              identity.provider_chat_id,
+              identity.display_name ?? "-",
+              formatRole(identity.status),
+            ];
+          })}
         />
       </section>
 
@@ -3845,20 +4030,32 @@ async function loadVoiceNotes(
   );
 }
 
+async function loadMessagingIdentities(
+  companyId: string,
+  accessToken: string,
+): Promise<MessagingIdentity[]> {
+  return apiRequest<MessagingIdentity[]>(
+    `/api/companies/${companyId}/messaging-identities?provider_name=telegram`,
+    accessToken,
+  );
+}
+
 async function loadWhatsAppWorkspace(
   companyId: string,
   accessToken: string,
 ): Promise<{
   providerAccounts: WhatsAppProviderAccount[];
+  messagingIdentities: MessagingIdentity[];
   messages: WhatsAppAuditMessage[];
   voiceNotes: VoiceNote[];
 }> {
-  const [providerAccounts, messages, voiceNotes] = await Promise.all([
+  const [providerAccounts, messagingIdentities, messages, voiceNotes] = await Promise.all([
     loadWhatsAppProviderAccounts(companyId, accessToken),
+    loadMessagingIdentities(companyId, accessToken),
     loadWhatsAppMessages(companyId, accessToken),
     loadVoiceNotes(companyId, accessToken),
   ]);
-  return { providerAccounts, messages, voiceNotes };
+  return { providerAccounts, messagingIdentities, messages, voiceNotes };
 }
 
 async function loadAssistantParseResults(
@@ -3910,6 +4107,28 @@ async function createWhatsAppProviderAccount(
         provider_account_id: form.providerAccountId.trim() || null,
         phone_number_id: form.phoneNumberId.trim() || null,
         webhook_url: form.webhookUrl.trim() || null,
+        status: form.status,
+      }),
+    },
+  );
+}
+
+async function createMessagingIdentity(
+  companyId: string,
+  accessToken: string,
+  form: typeof emptyTelegramIdentityForm,
+): Promise<MessagingIdentity> {
+  return apiRequest<MessagingIdentity>(
+    `/api/companies/${companyId}/messaging-identities`,
+    accessToken,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        user_id: form.userId,
+        provider_name: "telegram",
+        provider_user_id: form.providerUserId.trim(),
+        provider_chat_id: form.providerChatId.trim(),
+        display_name: form.displayName.trim() || null,
         status: form.status,
       }),
     },
