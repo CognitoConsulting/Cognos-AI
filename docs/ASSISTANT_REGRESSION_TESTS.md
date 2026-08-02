@@ -1,0 +1,71 @@
+# Assistant Regression Tests
+
+This document tracks important assistant phrases that should continue working as the product improves.
+
+In simple terms: when the assistant learns a new site phrase, we should not lose that learning later.
+
+## How to run the automated parser check
+
+From the repository root:
+
+```bash
+python scripts/run_assistant_parser_regression.py
+```
+
+Expected result:
+
+```text
+Assistant parser regression: 8/8 passed
+```
+
+This script does not change the database. It only checks the parser logic.
+
+## Current test cases
+
+| User message | What the assistant should understand | Expected behavior |
+| --- | --- | --- |
+| `Tower A slab casting 35 cum completed today` | Progress update for slab casting, 35 cum, Tower A | Ask for confirmation |
+| `chajja casting 2x2x.5 done at Tower A` | Non-standard/candidate activity, dimensions 2m x 2m x 0.5m, calculated 2 cum | Ask to resolve/confirm activity through knowledgebase flow |
+| `3 footings casting done at Tower A size 2x2x.5` | Progress update, 3 footings, calculated 6 cum | Ask for confirmation |
+| `Tower A plaster done 50` | Progress update for plastering, quantity 50, missing unit | Ask only for unit |
+| `15 masons and 8 helpers at Tower B today` | Manpower update, 15 masons and 8 helpers, Tower B | Ask for confirmation |
+| `Received 50 bags cement from Ultratech` | Material received, cement, 50 bags | Ask for confirmation |
+| `Issued 20 bags cement for Tower A blockwork` | Material issued, cement, 20 bags, Tower A | Ask for confirmation |
+| `bsdk` | Offensive/irrelevant message | Respond professionally and redirect to site reporting |
+
+## What we learned from this test pack
+
+- Construction users may use compact dimensions like `2x2x.5`.
+- “Casting” and “pouring” should be treated as concrete-related work where relevant.
+- If a user gives number of footings/columns/walls plus dimensions, the system should calculate concrete volume.
+- If a user gives only a count without dimensions for concrete work, the assistant should ask for dimensions.
+- Plural manpower words matter. `masons` and `helpers` should work, not only `mason` and `helper`.
+- Non-standard project terms such as `chajja` may need project knowledgebase validation before final saving.
+
+## When to add a new test
+
+Add a new test when:
+
+- the assistant misunderstands a real field phrase
+- a client uses a local construction term
+- a new material/unit/activity synonym is added
+- a calculation rule is improved
+- a Hindi/Hinglish phrase becomes important for pilots
+
+## Difference between parser tests and full workflow tests
+
+Parser regression tests check:
+
+- intent detection
+- extracted fields
+- missing fields
+- calculated quantity
+
+They do not check:
+
+- project knowledgebase validation
+- database save after confirmation
+- dashboard display
+- WhatsApp or Telegram delivery
+
+Those full workflow checks should be tested through the dashboard Assistant Sandbox or a separate end-to-end test script later.

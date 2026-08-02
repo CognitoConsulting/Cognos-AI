@@ -497,6 +497,7 @@ Acceptance criteria:
 - backend stores calculated concrete volume and calculation inputs when dimensions are available
 - parser asks only for missing information
 - first parser output is stored separately from raw WhatsApp messages for audit and review
+- assistant parser regression test pack exists so important pilot phrases do not break silently
 
 Dependencies:
 

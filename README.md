@@ -47,6 +47,10 @@ Temporary Telegram assistant testing:
 
 - `docs/TELEGRAM_TESTING.md`
 
+Assistant regression testing:
+
+- `docs/ASSISTANT_REGRESSION_TESTS.md`
+
 Current foundation includes:
 
 - backend health check
@@ -60,6 +64,7 @@ Current foundation includes:
 - provider-neutral WhatsApp webhook intake and message audit storage
 - first rule-based assistant parser foundation
 - first construction-aware assistant response foundation with cleaner confirmation and missing-detail prompts
+- first assistant parser regression test pack for preserving field-language learnings
 - assistant confirmation/missing-information conversation state foundation
 - provider-neutral outbound WhatsApp reply logging with generic/test simulated delivery
 - temporary Telegram provider adapter foundation for pilot chat testing before WhatsApp API access is finalized
