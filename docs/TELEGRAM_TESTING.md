@@ -148,6 +148,15 @@ Use the number after `telegram:` as the Telegram chat ID.
 
 After mapping, ask the tester to send realistic site messages.
 
+You can also test the Telegram path from the dashboard without sending a real Telegram message:
+
+1. Open the `Assistant` tab.
+2. Choose `Telegram temporary test` as the test channel.
+3. Select a user who already has an active Telegram mapping.
+4. Send a sample site message.
+
+This uses the same Telegram webhook path as the temporary bot bridge, but from inside the dashboard.
+
 Good test messages:
 
 ```text

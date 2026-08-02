@@ -374,8 +374,20 @@ type WhatsAppWebhookAccepted = {
   detail: string;
 };
 
+type AssistantSandboxChannel = "generic" | "telegram";
+
+type AssistantSandboxUserOption = {
+  phone: string;
+  label: string;
+  role: string;
+  userId: string;
+  telegramChatId?: string;
+  telegramUserId?: string;
+};
+
 type AssistantSandboxTurn = {
   id: string;
+  channel: AssistantSandboxChannel;
   userLabel: string;
   userMessage: string;
   assistantReply: string;
@@ -454,6 +466,7 @@ const emptyReportingFilters: ReportingFilters = {
 };
 
 const emptyAssistantSandboxForm = {
+  channel: "generic" as AssistantSandboxChannel,
   userPhone: "",
   messageText: "Tower A slab casting 35 cum completed today",
   providerAccountId: "local-test-account",
@@ -854,8 +867,8 @@ export function App() {
     [currentUser, reportingData],
   );
   const assistantSandboxUserOptions = useMemo(
-    () => buildAssistantSandboxUserOptions(companyUsers, currentUser),
-    [companyUsers, currentUser],
+    () => buildAssistantSandboxUserOptions(companyUsers, currentUser, messagingIdentities),
+    [companyUsers, currentUser, messagingIdentities],
   );
   const reportingUserOptions = useMemo(
     () => buildReportingUserOptions(companyUsers, currentUser),
@@ -1266,18 +1279,30 @@ export function App() {
       const selectedUser = assistantSandboxUserOptions.find(
         (user) => user.phone === assistantSandboxForm.userPhone,
       );
+      if (assistantSandboxForm.channel === "telegram" && !selectedUser?.telegramChatId) {
+        throw new Error("This user does not have an active Telegram mapping yet.");
+      }
+      const sandboxPhone =
+        assistantSandboxForm.channel === "telegram"
+          ? `telegram:${selectedUser?.telegramChatId}`
+          : assistantSandboxForm.userPhone;
       const accepted = await sendAssistantSandboxWebhook({
         messageId,
         phone: assistantSandboxForm.userPhone,
         messageText: assistantSandboxForm.messageText.trim(),
-        providerAccountId: assistantSandboxForm.providerAccountId.trim() || "local-test-account",
+        providerAccountId:
+          assistantSandboxForm.providerAccountId.trim() ||
+          (assistantSandboxForm.channel === "telegram" ? "local-telegram-bot" : "local-test-account"),
+        channel: assistantSandboxForm.channel,
+        telegramUserId: selectedUser?.telegramUserId,
+        telegramChatId: selectedUser?.telegramChatId,
       });
       const [{ providerAccounts, messagingIdentities, messages, voiceNotes }, { parseResults, conversationStates }] =
         await Promise.all([
           loadWhatsAppWorkspace(selectedCompanyId, accessToken),
           loadAssistantAuditWorkspace(selectedCompanyId, accessToken),
         ]);
-      const assistantReply = findLatestAssistantReply(messages, assistantSandboxForm.userPhone);
+      const assistantReply = findLatestAssistantReply(messages, sandboxPhone);
       setWhatsAppProviderAccounts(providerAccounts);
       setMessagingIdentities(messagingIdentities);
       setWhatsAppMessages(messages);
@@ -1287,6 +1312,7 @@ export function App() {
       setAssistantSandboxTurns((turns) => [
         {
           id: messageId,
+          channel: assistantSandboxForm.channel,
           userLabel: selectedUser?.label ?? assistantSandboxForm.userPhone,
           userMessage: assistantSandboxForm.messageText.trim(),
           assistantReply: assistantReply?.message_text ?? "No assistant reply was logged yet.",
@@ -1989,7 +2015,7 @@ function AssistantSandboxPanel({
   onFormChange,
   onSendMessage,
 }: {
-  users: { phone: string; label: string; role: string }[];
+  users: AssistantSandboxUserOption[];
   form: typeof emptyAssistantSandboxForm;
   turns: AssistantSandboxTurn[];
   sandboxMessage: string;
@@ -1997,6 +2023,9 @@ function AssistantSandboxPanel({
   onFormChange: (form: typeof emptyAssistantSandboxForm) => void;
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const selectedUser = users.find((user) => user.phone === form.userPhone);
+  const telegramSelectedWithoutMapping = form.channel === "telegram" && !selectedUser?.telegramChatId;
+
   return (
     <section className="management-section assistant-sandbox-section">
       <div className="section-heading reporting-heading">
@@ -2004,8 +2033,9 @@ function AssistantSandboxPanel({
           <p className="eyebrow">Assistant sandbox</p>
           <h3>Test the WhatsApp assistant like a temporary chat</h3>
           <p>
-            Pick a company user and send test messages through the real generic WhatsApp webhook.
-            This is for local pilot testing before connecting a real Meta WhatsApp number.
+            Pick a company user and send test messages through the real generic WhatsApp webhook
+            or the temporary Telegram webhook. This is for local pilot testing before connecting a
+            real Meta WhatsApp number.
           </p>
         </div>
       </div>
@@ -2017,6 +2047,25 @@ function AssistantSandboxPanel({
         <article className="panel">
           <h3>Send test message</h3>
           <form className="stacked-form" onSubmit={onSendMessage}>
+            <label>
+              Test channel
+              <select
+                value={form.channel}
+                onChange={(event) =>
+                  onFormChange({
+                    ...form,
+                    channel: event.target.value as AssistantSandboxChannel,
+                    providerAccountId:
+                      event.target.value === "telegram"
+                        ? "local-telegram-bot"
+                        : "local-test-account",
+                  })
+                }
+              >
+                <option value="generic">Generic local WhatsApp-style test</option>
+                <option value="telegram">Telegram temporary test</option>
+              </select>
+            </label>
             <label>
               Test as user
               <select
@@ -2032,6 +2081,12 @@ function AssistantSandboxPanel({
                 ))}
               </select>
             </label>
+            {telegramSelectedWithoutMapping ? (
+              <p className="muted-note">
+                This user does not have an active Telegram mapping yet. Create one in the WhatsApp
+                tab before testing Telegram mode.
+              </p>
+            ) : null}
             <label>
               Provider account ID
               <input
@@ -2039,7 +2094,7 @@ function AssistantSandboxPanel({
                 onChange={(event) =>
                   onFormChange({ ...form, providerAccountId: event.target.value })
                 }
-                placeholder="local-test-account"
+                placeholder={form.channel === "telegram" ? "local-telegram-bot" : "local-test-account"}
               />
             </label>
             <label>
@@ -2053,7 +2108,10 @@ function AssistantSandboxPanel({
               />
             </label>
             <div className="button-row">
-              <button type="submit" disabled={!form.userPhone || !form.messageText.trim()}>
+              <button
+                type="submit"
+                disabled={!form.userPhone || !form.messageText.trim() || telegramSelectedWithoutMapping}
+              >
                 Send test message
               </button>
               <button
@@ -2139,7 +2197,9 @@ function AssistantSandboxPanel({
             {turns.map((turn) => (
               <div className="chat-turn" key={turn.id}>
                 <div className="chat-bubble user">
-                  <span>{turn.userLabel}</span>
+                  <span>
+                    {turn.userLabel} via {formatRole(turn.channel)}
+                  </span>
                   <p>{turn.userMessage}</p>
                 </div>
                 <div className="chat-bubble assistant">
@@ -4208,12 +4268,46 @@ async function sendAssistantSandboxWebhook({
   phone,
   messageText,
   providerAccountId,
+  channel,
+  telegramUserId,
+  telegramChatId,
 }: {
   messageId: string;
   phone: string;
   messageText: string;
   providerAccountId: string;
+  channel: AssistantSandboxChannel;
+  telegramUserId?: string;
+  telegramChatId?: string;
 }): Promise<WhatsAppWebhookAccepted> {
+  if (channel === "telegram") {
+    const telegramMessageId = Date.now();
+    const telegramId = telegramChatId ?? phone;
+    return apiRequest<WhatsAppWebhookAccepted>(
+      `/api/webhooks/telegram/${providerAccountId}`,
+      undefined,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          update_id: telegramMessageId,
+          message: {
+            message_id: telegramMessageId,
+            from: {
+              id: telegramUserId ?? telegramId,
+              first_name: "Dashboard",
+              last_name: "Sandbox",
+            },
+            chat: {
+              id: telegramId,
+              type: "private",
+            },
+            text: messageText,
+          },
+        }),
+      },
+    );
+  }
+
   return apiRequest<WhatsAppWebhookAccepted>("/api/webhooks/whatsapp/generic", undefined, {
     method: "POST",
     body: JSON.stringify({
@@ -5371,24 +5465,38 @@ function buildReportingUserOptions(
 function buildAssistantSandboxUserOptions(
   companyUsers: CompanyUser[],
   currentUser: AuthenticatedUser | null,
-): { phone: string; label: string; role: string }[] {
-  const options = new Map<string, { phone: string; label: string; role: string }>();
+  messagingIdentities: MessagingIdentity[],
+): AssistantSandboxUserOption[] {
+  const activeTelegramIdentitiesByUserId = new Map(
+    messagingIdentities
+      .filter((identity) => identity.provider_name === "telegram" && identity.status === "active")
+      .map((identity) => [identity.user_id, identity]),
+  );
+  const options = new Map<string, AssistantSandboxUserOption>();
 
   companyUsers
     .filter((user) => user.is_active)
     .forEach((user) => {
+      const telegramIdentity = activeTelegramIdentitiesByUserId.get(user.id);
       options.set(user.phone, {
         phone: user.phone,
         label: `${user.name} (${formatRole(user.role)}) · ${user.phone}`,
         role: user.role,
+        userId: user.id,
+        telegramChatId: telegramIdentity?.provider_chat_id,
+        telegramUserId: telegramIdentity?.provider_user_id,
       });
     });
 
   if (currentUser && !options.has(currentUser.phone)) {
+    const telegramIdentity = activeTelegramIdentitiesByUserId.get(currentUser.id);
     options.set(currentUser.phone, {
       phone: currentUser.phone,
       label: `${currentUser.name} (${formatRole(currentUser.role)}) · ${currentUser.phone}`,
       role: currentUser.role,
+      userId: currentUser.id,
+      telegramChatId: telegramIdentity?.provider_chat_id,
+      telegramUserId: telegramIdentity?.provider_user_id,
     });
   }
 
