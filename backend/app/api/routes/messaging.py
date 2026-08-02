@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,7 +13,11 @@ from app.api.deps import (
     require_company_admin_access,
 )
 from app.models import MessagingIdentity, User
-from app.schemas.messaging import MessagingIdentityCreate, MessagingIdentityRead
+from app.schemas.messaging import (
+    MessagingIdentityCreate,
+    MessagingIdentityRead,
+    MessagingIdentityUpdate,
+)
 from app.schemas.whatsapp import WhatsAppWebhookAccepted
 from app.services.assistant_text_channel import (
     find_active_messaging_identity,
@@ -72,6 +77,36 @@ def list_messaging_identities(
             MessagingIdentity.provider_name == _normalize_provider_name(provider_name)
         )
     return list(db.scalars(query.order_by(MessagingIdentity.created_at.desc())).all())
+
+
+@router.patch(
+    "/companies/{company_id}/messaging-identities/{identity_id}",
+    response_model=MessagingIdentityRead,
+)
+def update_messaging_identity(
+    company_id: UUID,
+    identity_id: UUID,
+    payload: MessagingIdentityUpdate,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_database_session),
+) -> MessagingIdentity:
+    require_company_admin_access(db, company_id, auth)
+    identity = db.get(MessagingIdentity, identity_id)
+    if not identity or identity.company_id != company_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Messaging identity not found for this company.",
+        )
+
+    if payload.display_name is not None:
+        identity.display_name = payload.display_name.strip() or None
+    if payload.status is not None:
+        identity.status = payload.status.strip().lower()
+    identity.updated_at = datetime.utcnow()
+
+    db.commit()
+    db.refresh(identity)
+    return identity
 
 
 @router.post(

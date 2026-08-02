@@ -728,6 +728,12 @@ button.secondary:disabled {
   color: #98a2b3;
 }
 
+.table-action-button {
+  border-radius: 999px;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+
 .table-panel {
   overflow: hidden;
 }
