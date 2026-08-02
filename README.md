@@ -89,6 +89,7 @@ Current foundation includes:
 - dashboard media action buttons for opening/downloading stored proofs and voice notes
 - dashboard image/proof gallery card view for browsing project media with context
 - first dashboard WhatsApp provider settings UI for adding and reviewing provider accounts
+- first dashboard Telegram identity mapping UI for temporary chat testing before WhatsApp API access is finalized
 - first dashboard assistant audit UI for reviewing parse results, missing fields, and conversation states
 - tabbed dashboard navigation with project-manager analytics separated from reports and admin tools
 - first dashboard assistant sandbox for testing real generic-webhook assistant conversations without WhatsApp credentials
