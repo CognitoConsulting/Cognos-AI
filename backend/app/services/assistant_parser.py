@@ -62,15 +62,25 @@ PROGRESS_TERMS = {
 
 MANPOWER_TERMS = {
     "mason",
+    "masons",
     "helper",
+    "helpers",
     "labour",
+    "labours",
     "labor",
+    "labors",
     "mazdoor",
+    "mazdoors",
     "mistri",
+    "mistris",
     "electrician",
+    "electricians",
     "plumber",
+    "plumbers",
     "carpenter",
+    "carpenters",
     "painter",
+    "painters",
 }
 
 MATERIAL_RECEIVED_TERMS = {
