@@ -77,6 +77,36 @@ class ApiClient:
             use_platform_token=use_platform_token,
         )
 
+    def patch(
+        self,
+        path: str,
+        payload: dict[str, Any],
+        *,
+        bearer_token: str | None = None,
+        use_platform_token: bool = True,
+    ) -> Any:
+        return self._request(
+            "PATCH",
+            path,
+            payload,
+            bearer_token=bearer_token,
+            use_platform_token=use_platform_token,
+        )
+
+    def delete(
+        self,
+        path: str,
+        *,
+        bearer_token: str | None = None,
+        use_platform_token: bool = True,
+    ) -> Any:
+        return self._request(
+            "DELETE",
+            path,
+            bearer_token=bearer_token,
+            use_platform_token=use_platform_token,
+        )
+
     def _request(
         self,
         method: str,
@@ -133,6 +163,7 @@ def main() -> int:
     run_manpower_workflow(client, context, args.provider_account_id)
     run_material_workflows(client, context, args.provider_account_id)
     run_telegram_media_voice_workflows(client, context)
+    run_admin_cleanup_workflows(client, context)
 
     print("\nAssistant workflow smoke: all checks passed")
     print("Open the dashboard and select the smoke-test company if you want to inspect the records.")
@@ -423,6 +454,57 @@ def run_telegram_media_voice_workflows(client: ApiClient, context: SmokeContext)
     voice_note = find_entry(voice_notes, "transcript_text", transcript)
     assert_equal(voice_note["transcription_status"], "transcribed", "Telegram voice transcript audit")
     print("[PASS] Telegram voice transcript entered the assistant workflow and was saved")
+
+
+def run_admin_cleanup_workflows(client: ApiClient, context: SmokeContext) -> None:
+    suffix = uuid4().hex[:8]
+    temporary_user = client.post(
+        f"/companies/{context.company['id']}/users",
+        {
+            "name": "Temporary Smoke Supervisor",
+            "phone": f"+918802{str(int(suffix, 16))[-6:].zfill(6)}",
+            "email": f"temporary-supervisor-{suffix}@example.com",
+            "password": DEFAULT_PASSWORD,
+            "role": "supervisor",
+        },
+        bearer_token=context.owner_token,
+        use_platform_token=False,
+    )
+    assignment = client.post(
+        f"/companies/{context.company['id']}/projects/{context.project['id']}/users",
+        {
+            "user_id": temporary_user["id"],
+            "role_on_project": "supervisor",
+            "can_enter_progress": True,
+            "can_enter_manpower": False,
+            "can_enter_materials": False,
+            "can_view_dashboard": False,
+        },
+        bearer_token=context.owner_token,
+        use_platform_token=False,
+    )
+    removed_assignment = client.delete(
+        f"/companies/{context.company['id']}/projects/{context.project['id']}/users/{assignment['id']}",
+        bearer_token=context.owner_token,
+        use_platform_token=False,
+    )
+    assert_equal(removed_assignment["id"], assignment["id"], "removed assignment ID")
+
+    deactivated_user = client.patch(
+        f"/companies/{context.company['id']}/users/{temporary_user['id']}",
+        {"is_active": False},
+        bearer_token=context.owner_token,
+        use_platform_token=False,
+    )
+    assert_equal(deactivated_user["is_active"], False, "deactivated user status")
+    reactivated_user = client.patch(
+        f"/companies/{context.company['id']}/users/{temporary_user['id']}",
+        {"is_active": True},
+        bearer_token=context.owner_token,
+        use_platform_token=False,
+    )
+    assert_equal(reactivated_user["is_active"], True, "reactivated user status")
+    print("[PASS] Admin cleanup workflow can remove assignments and toggle user status")
 
 
 def send_webhook_message(

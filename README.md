@@ -105,6 +105,7 @@ Current foundation includes:
 - role-aware API access for company, project, reporting, knowledgebase, and WhatsApp admin routes
 - role-aware dashboard navigation, reporting sections, and exports
 - first dashboard team-management UI for adding users and assigning them to projects
+- dashboard team cleanup controls for deactivating/reactivating users and removing project assignments
 - first dashboard project-management UI for creating projects and reviewing project setup
 - first dashboard project knowledgebase UI for template downloads, template imports, and upload history
 - first dashboard daily summary UI for settings, preview, manual send, and send history

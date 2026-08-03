@@ -18,7 +18,7 @@ from app.models import Company, Project, ProjectUser, User
 from app.schemas.company import CompanyAISettingsUpdate, CompanyCreate, CompanyRead
 from app.schemas.project import ProjectCreate, ProjectRead
 from app.schemas.project_user import ProjectUserCreate, ProjectUserRead
-from app.schemas.user import UserCreate, UserRead
+from app.schemas.user import UserCreate, UserRead, UserUpdate
 from app.services.auth import hash_password
 from app.services.daily_summary import get_or_create_daily_summary_setting
 
@@ -141,6 +141,30 @@ def list_company_users(
     )
 
 
+@router.patch("/{company_id}/users/{user_id}", response_model=UserRead)
+def update_company_user(
+    company_id: UUID,
+    user_id: UUID,
+    payload: UserUpdate,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_database_session),
+) -> User:
+    acting_user = require_company_admin_access(db, company_id, auth)
+    user = _require_user_in_company(db, company_id, user_id)
+
+    if payload.is_active is not None:
+        if acting_user and acting_user.id == user.id and payload.is_active is False:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot deactivate your own account while logged in.",
+            )
+        user.is_active = payload.is_active
+
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 @router.post(
     "/{company_id}/projects",
     response_model=ProjectRead,
@@ -242,6 +266,32 @@ def list_project_users(
             .order_by(ProjectUser.created_at.desc())
         ).all()
     )
+
+
+@router.delete(
+    "/{company_id}/projects/{project_id}/users/{assignment_id}",
+    response_model=ProjectUserRead,
+)
+def remove_user_from_project(
+    company_id: UUID,
+    project_id: UUID,
+    assignment_id: UUID,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_database_session),
+) -> ProjectUserRead:
+    require_company_admin_access(db, company_id, auth)
+    _require_project_in_company(db, company_id, project_id)
+    assignment = db.get(ProjectUser, assignment_id)
+    if not assignment or assignment.project_id != project_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project assignment not found.",
+        )
+
+    deleted_assignment = ProjectUserRead.model_validate(assignment)
+    db.delete(assignment)
+    db.commit()
+    return deleted_assignment
 
 
 def _require_company(db: Session, company_id: UUID) -> Company:
