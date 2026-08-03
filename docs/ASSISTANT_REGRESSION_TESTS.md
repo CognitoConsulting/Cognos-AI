@@ -4,6 +4,8 @@ This document tracks important assistant phrases that should continue working as
 
 In simple terms: when the assistant learns a new site phrase, we should not lose that learning later.
 
+These checks are also intended to run in GitHub pull request CI, so broken assistant behavior is caught before merging.
+
 ## How to run the automated parser check
 
 From the repository root:
