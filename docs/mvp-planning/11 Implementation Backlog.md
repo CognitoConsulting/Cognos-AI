@@ -245,7 +245,9 @@ Acceptance criteria:
 - dashboard can create company users with a temporary password
 - dashboard can list selected-project assignments
 - dashboard can assign users to selected projects with progress, manpower, material, and dashboard permissions
-- dashboard edit/deactivate/remove-assignment actions are still future work
+- dashboard can deactivate/reactivate company users without deleting historical records
+- dashboard can remove users from selected projects without deleting historical records
+- dashboard user profile editing and assignment permission editing are still future work
 
 Dependencies:
 

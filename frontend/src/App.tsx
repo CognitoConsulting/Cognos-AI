@@ -993,6 +993,58 @@ export function App() {
     }
   }
 
+  async function handleToggleUserStatus(user: CompanyUser) {
+    if (!selectedCompanyId) {
+      return;
+    }
+
+    const nextActiveState = !user.is_active;
+    setTeamMessage("");
+    setTeamErrorMessage("");
+    try {
+      const updatedUser = await updateCompanyUserStatus(
+        selectedCompanyId,
+        user.id,
+        accessToken,
+        nextActiveState,
+      );
+      setCompanyUsers((existingUsers) =>
+        existingUsers.map((candidate) => (candidate.id === updatedUser.id ? updatedUser : candidate)),
+      );
+      setTeamMessage(`${updatedUser.name} marked ${updatedUser.is_active ? "active" : "inactive"}.`);
+    } catch (error) {
+      setTeamErrorMessage(
+        error instanceof Error ? error.message : "Could not update the user status.",
+      );
+    }
+  }
+
+  async function handleRemoveProjectAssignment(assignment: ProjectAssignment) {
+    if (!selectedCompanyId || !selectedProjectId) {
+      return;
+    }
+
+    const user = companyUsers.find((candidate) => candidate.id === assignment.user_id);
+    setTeamMessage("");
+    setTeamErrorMessage("");
+    try {
+      await removeUserFromProject(
+        selectedCompanyId,
+        selectedProjectId,
+        assignment.id,
+        accessToken,
+      );
+      setProjectAssignments((existingAssignments) =>
+        existingAssignments.filter((candidate) => candidate.id !== assignment.id),
+      );
+      setTeamMessage(`${user?.name ?? "User"} removed from the selected project.`);
+    } catch (error) {
+      setTeamErrorMessage(
+        error instanceof Error ? error.message : "Could not remove the project assignment.",
+      );
+    }
+  }
+
   async function handleDownloadKnowledgeTemplate(templateType: string) {
     if (!selectedCompanyId) {
       return;
@@ -1623,6 +1675,8 @@ export function App() {
             onAssignmentFormChange={setAssignmentForm}
             onCreateUser={handleCreateUser}
             onAssignUser={handleAssignUser}
+            onToggleUserStatus={handleToggleUserStatus}
+            onRemoveProjectAssignment={handleRemoveProjectAssignment}
           />
         ) : null}
 
@@ -3535,6 +3589,8 @@ function TeamManagementPanel({
   onAssignmentFormChange,
   onCreateUser,
   onAssignUser,
+  onToggleUserStatus,
+  onRemoveProjectAssignment,
 }: {
   users: CompanyUser[];
   assignments: ProjectAssignment[];
@@ -3547,9 +3603,11 @@ function TeamManagementPanel({
   onAssignmentFormChange: (form: ReturnType<typeof defaultAssignmentForm>) => void;
   onCreateUser: (event: FormEvent<HTMLFormElement>) => void;
   onAssignUser: (event: FormEvent<HTMLFormElement>) => void;
+  onToggleUserStatus: (user: CompanyUser) => void;
+  onRemoveProjectAssignment: (assignment: ProjectAssignment) => void;
 }) {
   const assignedUserIds = new Set(assignments.map((assignment) => assignment.user_id));
-  const assignableUsers = users.filter((user) => !assignedUserIds.has(user.id));
+  const assignableUsers = users.filter((user) => user.is_active && !assignedUserIds.has(user.id));
 
   function handleAssignmentRoleChange(role: string) {
     onAssignmentFormChange({
@@ -3742,28 +3800,42 @@ function TeamManagementPanel({
         <ReportingTable
           title="Company users"
           emptyMessage="No users have been added yet."
-          columns={["Name", "Role", "Phone", "Email", "Status"]}
+          columns={["Name", "Role", "Phone", "Email", "Status", "Action"]}
           rows={users.map((user) => [
             user.name,
             formatRole(user.role),
             user.phone,
             user.email ?? "-",
             user.is_active ? "Active" : "Inactive",
+            <button type="button" onClick={() => onToggleUserStatus(user)}>
+              {user.is_active ? "Deactivate" : "Reactivate"}
+            </button>,
           ])}
         />
         <ReportingTable
           title="Selected project team"
           emptyMessage="No users are assigned to this project yet."
-          columns={["User", "Project role", "Progress", "Manpower", "Materials", "Dashboard"]}
+          columns={[
+            "User",
+            "Project role",
+            "Progress",
+            "Manpower",
+            "Materials",
+            "Dashboard",
+            "Action",
+          ]}
           rows={assignments.map((assignment) => {
             const user = users.find((candidate) => candidate.id === assignment.user_id);
             return [
-              user?.name ?? assignment.user_id,
+              user ? `${user.name}${user.is_active ? "" : " (inactive)"}` : assignment.user_id,
               formatRole(assignment.role_on_project),
               yesNo(assignment.can_enter_progress),
               yesNo(assignment.can_enter_manpower),
               yesNo(assignment.can_enter_materials),
               yesNo(assignment.can_view_dashboard),
+              <button type="button" onClick={() => onRemoveProjectAssignment(assignment)}>
+                Remove
+              </button>,
             ];
           })}
         />
@@ -3979,6 +4051,24 @@ async function createCompanyUser(
   });
 }
 
+async function updateCompanyUserStatus(
+  companyId: string,
+  userId: string,
+  accessToken: string,
+  isActive: boolean,
+): Promise<CompanyUser> {
+  return apiRequest<CompanyUser>(
+    `/api/companies/${companyId}/users/${userId}`,
+    accessToken,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        is_active: isActive,
+      }),
+    },
+  );
+}
+
 async function assignUserToProject(
   companyId: string,
   projectId: string,
@@ -3998,6 +4088,21 @@ async function assignUserToProject(
         can_enter_materials: form.canEnterMaterials,
         can_view_dashboard: form.canViewDashboard,
       }),
+    },
+  );
+}
+
+async function removeUserFromProject(
+  companyId: string,
+  projectId: string,
+  assignmentId: string,
+  accessToken: string,
+): Promise<ProjectAssignment> {
+  return apiRequest<ProjectAssignment>(
+    `/api/companies/${companyId}/projects/${projectId}/users/${assignmentId}`,
+    accessToken,
+    {
+      method: "DELETE",
     },
   );
 }

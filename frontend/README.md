@@ -32,6 +32,7 @@ Current live dashboard foundation:
 - adapts navigation, report sections, analytics, and export buttons to the signed-in user's role
 - lets owner/admin users create projects and review selected-project details
 - lets owner/admin users add company users and assign users to the selected project
+- lets owner/admin users deactivate/reactivate company users and remove selected-project assignments
 - lets owner/admin users download knowledgebase templates, upload completed `.xlsx` templates, and view upload history
 - lets owner/admin users configure daily WhatsApp summaries, preview the message, send manually, and view send history
 - lets owner/admin users review company-level inbound/outbound WhatsApp message logs
@@ -47,8 +48,8 @@ The current login uses a signed bearer token. Backend APIs enforce role-aware ac
 
 Current team management limitations:
 
-- users can be created, but not edited or deactivated from the dashboard yet
-- project assignments can be created, but not removed or edited from the dashboard yet
+- users can be created and deactivated/reactivated, but name/phone/email/role editing is not implemented yet
+- project assignments can be created and removed, but assignment permission editing is not implemented yet
 
 Current project management limitations:
 

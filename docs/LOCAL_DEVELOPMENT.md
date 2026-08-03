@@ -93,11 +93,13 @@ Owner/admin users can also use the first team-management panel to:
 - configure company AI mode and AI insights subscription status
 - view company users
 - create company users
+- deactivate/reactivate company users
 - view selected-project assignments
 - assign users to the selected project with progress, manpower, material, and dashboard permissions
+- remove users from the selected project
 - export the selected reporting view as one `.xlsx` workbook with separate accessible sheets
 
-Editing imported knowledgebase records, editing projects, archiving projects, editing users, deactivating users, removing project assignments, and storing real company-owned AI keys are not implemented yet.
+Editing imported knowledgebase records, editing projects, archiving projects, editing user profile details, editing project-assignment permissions, and storing real company-owned AI keys are not implemented yet.
 
 ## Seed demo data
 

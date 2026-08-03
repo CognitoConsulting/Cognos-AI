@@ -15,6 +15,10 @@ class UserCreate(BaseModel):
     is_active: bool = True
 
 
+class UserUpdate(BaseModel):
+    is_active: bool | None = None
+
+
 class UserRead(ORMBaseModel):
     id: UUID
     company_id: UUID
