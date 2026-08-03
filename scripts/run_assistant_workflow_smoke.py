@@ -34,6 +34,7 @@ DEFAULT_API_BASE = "http://localhost:8000"
 DEFAULT_PLATFORM_TOKEN = "local-dev-platform-admin-token"
 DEFAULT_PASSWORD = "Demo12345!"
 DEFAULT_PROVIDER_ACCOUNT_ID = "workflow-smoke-test"
+DEFAULT_TELEGRAM_PROVIDER_ACCOUNT_ID = "local-telegram-bot"
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,7 @@ def main() -> int:
     run_progress_workflow(client, context, args.provider_account_id)
     run_manpower_workflow(client, context, args.provider_account_id)
     run_material_workflows(client, context, args.provider_account_id)
+    run_telegram_media_voice_workflows(client, context)
 
     print("\nAssistant workflow smoke: all checks passed")
     print("Open the dashboard and select the smoke-test company if you want to inspect the records.")
@@ -313,6 +315,116 @@ def run_material_workflows(
     print("[PASS] Material workflows saved received/issued transactions and 30 bags stock")
 
 
+def run_telegram_media_voice_workflows(client: ApiClient, context: SmokeContext) -> None:
+    telegram_user_id = str(770000000 + int(uuid4().hex[:6], 16) % 999999)
+    telegram_chat_id = telegram_user_id
+    client.post(
+        f"/companies/{context.company['id']}/messaging-identities",
+        {
+            "user_id": context.site_engineer["id"],
+            "provider_name": "telegram",
+            "provider_user_id": telegram_user_id,
+            "provider_chat_id": telegram_chat_id,
+            "display_name": "Smoke Telegram Site Engineer",
+            "status": "active",
+        },
+        bearer_token=context.owner_token,
+        use_platform_token=False,
+    )
+
+    image_message_id = str(uuid4())
+    image_result = send_telegram_update(
+        client,
+        {
+            "update_id": int(uuid4().hex[:8], 16),
+            "message": {
+                "message_id": image_message_id,
+                "from": {
+                    "id": telegram_user_id,
+                    "first_name": "Smoke",
+                    "last_name": "Engineer",
+                },
+                "chat": {"id": telegram_chat_id, "type": "private"},
+                "photo": [
+                    {
+                        "file_id": f"smoke-photo-small-{uuid4()}",
+                        "width": 320,
+                        "height": 240,
+                        "file_size": 1024,
+                    },
+                    {
+                        "file_id": f"smoke-photo-large-{uuid4()}",
+                        "width": 1280,
+                        "height": 960,
+                        "file_size": 4096,
+                    },
+                ],
+                "caption": "Concrete pour proof photo",
+            },
+        },
+    )
+    assert_equal(image_result["processing_status"], "media_stored", "Telegram image proof status")
+
+    media_files = client.get(
+        reporting_path(context, "media-files"),
+        bearer_token=context.owner_token,
+        query={"limit": 50},
+    )
+    proof = find_entry(media_files, "caption", "Concrete pour proof photo")
+    assert_equal(proof["media_type"], "image", "Telegram proof media type")
+    print("[PASS] Telegram image proof was saved to project media")
+
+    transcript = "Received 5 bags cement from Telegram voice"
+    voice_result = send_telegram_update(
+        client,
+        {
+            "update_id": int(uuid4().hex[:8], 16),
+            "message": {
+                "message_id": str(uuid4()),
+                "from": {"id": telegram_user_id, "first_name": "Smoke"},
+                "chat": {"id": telegram_chat_id, "type": "private"},
+                "voice": {
+                    "file_id": f"smoke-voice-{uuid4()}",
+                    "duration": 4,
+                    "mime_type": "audio/ogg",
+                    "transcript": transcript,
+                },
+            },
+        },
+    )
+    assert_equal(
+        voice_result["processing_status"],
+        "awaiting_confirmation",
+        "Telegram voice transcript prompt status",
+    )
+
+    confirmed = send_telegram_update(
+        client,
+        {
+            "update_id": int(uuid4().hex[:8], 16),
+            "message": {
+                "message_id": str(uuid4()),
+                "from": {"id": telegram_user_id, "first_name": "Smoke"},
+                "chat": {"id": telegram_chat_id, "type": "private"},
+                "text": "Yes",
+            },
+        },
+    )
+    assert_equal(
+        confirmed["processing_status"],
+        "saved_material_received",
+        "Telegram voice transcript save status",
+    )
+
+    voice_notes = client.get(
+        f"/companies/{context.company['id']}/whatsapp/voice-notes",
+        bearer_token=context.owner_token,
+    )
+    voice_note = find_entry(voice_notes, "transcript_text", transcript)
+    assert_equal(voice_note["transcription_status"], "transcribed", "Telegram voice transcript audit")
+    print("[PASS] Telegram voice transcript entered the assistant workflow and was saved")
+
+
 def send_webhook_message(
     client: ApiClient,
     context: SmokeContext,
@@ -328,6 +440,14 @@ def send_webhook_message(
             "message_text": message_text,
             "provider_account_id": provider_account_id,
         },
+        use_platform_token=False,
+    )
+
+
+def send_telegram_update(client: ApiClient, payload: dict[str, Any]) -> dict[str, Any]:
+    return client.post(
+        f"/webhooks/telegram/{DEFAULT_TELEGRAM_PROVIDER_ACCOUNT_ID}",
+        payload,
         use_platform_token=False,
     )
 

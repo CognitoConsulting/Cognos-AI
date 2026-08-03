@@ -265,16 +265,20 @@ Telegram is supported as a temporary pilot/testing channel so the assistant can 
 Current Telegram behavior:
 
 - accepts Telegram Bot API text updates at `POST /webhooks/telegram/{provider_account_id}`
+- accepts Telegram photo/image, document, audio, and voice updates into the same media/voice audit path used by WhatsApp
 - maps Telegram chat/user IDs to Cognos users through `messaging_identities`
 - sends Telegram text through the bot API when `TELEGRAM_BOT_TOKEN` is configured
 - queues outbound replies when no Telegram bot token is configured
 - reuses the same assistant parser, confirmation, correction, missing-information, and save workflow as WhatsApp text messages
+- resolves Telegram file IDs into downloadable file URLs when `TELEGRAM_BOT_TOKEN` is configured
+- stores Telegram image/proof records against the user's project when the user has one active project
+- stores Telegram voice-note audit records and processes provider/test-supplied transcripts as assistant text
 
 Current limitations:
 
-- Telegram image/proof and voice-note handling are not implemented yet
+- Telegram voice transcription from raw Telegram audio still requires configured transcription and a downloadable Telegram file URL
 - Telegram webhook signature/secret validation is not implemented yet
-- the dashboard mapping UI for Telegram identities is future work
+- Telegram is still a temporary testing bridge, not the long-term production WhatsApp channel
 
 For local development without a public HTTPS webhook, run:
 

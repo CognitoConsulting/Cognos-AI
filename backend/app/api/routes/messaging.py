@@ -128,7 +128,7 @@ async def receive_telegram_webhook(
             status="ignored",
             message_id=None,
             processing_status="ignored",
-            detail="No inbound Telegram text message found in provider payload.",
+            detail="No inbound Telegram text, media, or voice message found in provider payload.",
         )
 
     telegram_meta = (normalized.raw_payload or {}).get("_cognos_telegram") or {}
