@@ -51,6 +51,10 @@ Assistant regression testing:
 
 - `docs/ASSISTANT_REGRESSION_TESTS.md`
 
+Pilot readiness checks:
+
+- `docs/PILOT_READINESS.md`
+
 GitHub pull request checks:
 
 - backend compile and assistant parser regression
@@ -95,6 +99,7 @@ Current foundation includes:
 - first live dashboard reporting views for saved progress, manpower, materials, stock, and media records
 - first project-manager analytics cards for progress by area, manpower distribution, stock highlights, and attention items
 - demo data seed script for quickly populating a realistic company/project dashboard
+- pilot readiness checker for validating company/project setup before field testing
 - password-based login foundation with signed bearer tokens for the dashboard
 - role-aware API access for company, project, reporting, knowledgebase, and WhatsApp admin routes
 - role-aware dashboard navigation, reporting sections, and exports

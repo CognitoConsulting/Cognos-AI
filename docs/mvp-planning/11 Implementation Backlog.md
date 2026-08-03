@@ -1081,6 +1081,7 @@ Acceptance criteria:
 - sample knowledgebase templates can be uploaded
 - test WhatsApp numbers can be configured
 - repeatable demo seed script creates realistic dashboard data for testing and demos
+- pilot readiness checker validates company, project, users, assignments, provider setup, knowledgebase, and daily summary basics before field testing
 
 Dependencies:
 
