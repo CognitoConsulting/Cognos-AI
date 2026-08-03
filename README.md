@@ -80,6 +80,7 @@ Current foundation includes:
 - assistant confirmation/missing-information conversation state foundation
 - provider-neutral outbound WhatsApp reply logging with generic/test simulated delivery
 - temporary Telegram provider adapter foundation for pilot chat testing before WhatsApp API access is finalized
+- Telegram image/proof and transcript-ready voice-note testing path for pilot chat testing before WhatsApp API access is finalized
 - daily WhatsApp summary foundation with configurable 7 PM local default, preview, manual send, and send audit records
 - automatic in-app daily summary scheduler that checks local project time and sends each project summary once per day
 - reporting record tables for progress, manpower, materials, stock balances, and media/proof files

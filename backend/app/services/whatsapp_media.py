@@ -12,6 +12,7 @@ from app.models import WhatsAppProviderAccount
 
 
 META_PROVIDER_NAMES = {"meta", "meta_cloud_api", "whatsapp_cloud_api"}
+TELEGRAM_PROVIDER_NAMES = {"telegram"}
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,21 @@ def resolve_provider_media_url(
             audit_payload={"status": "no_provider_media_id"},
         )
 
+    if normalized_message.provider_name in TELEGRAM_PROVIDER_NAMES:
+        token = _resolve_telegram_bot_token()
+        if not token:
+            return ProviderMediaResolution(
+                status="telegram_bot_token_not_configured",
+                provider_name=normalized_message.provider_name,
+                error_message="Telegram media download needs TELEGRAM_BOT_TOKEN.",
+                audit_payload={"status": "telegram_bot_token_not_configured"},
+            )
+        return _retrieve_telegram_media_url(
+            file_id=normalized_message.provider_media_id,
+            bot_token=token,
+            provider_name=normalized_message.provider_name,
+        )
+
     if normalized_message.provider_name not in META_PROVIDER_NAMES:
         return ProviderMediaResolution(
             status="provider_not_supported",
@@ -82,6 +98,78 @@ def resolve_provider_media_url(
         media_id=normalized_message.provider_media_id,
         access_token=token_result.access_token,
         provider_name=normalized_message.provider_name,
+    )
+
+
+def _resolve_telegram_bot_token() -> str | None:
+    if not settings.telegram_bot_token:
+        return None
+    token = settings.telegram_bot_token.get_secret_value().strip()
+    return token or None
+
+
+def _retrieve_telegram_media_url(
+    *,
+    file_id: str,
+    bot_token: str,
+    provider_name: str,
+) -> ProviderMediaResolution:
+    request_url = (
+        "https://api.telegram.org/"
+        f"bot{bot_token}/getFile?file_id={urllib.parse.quote(file_id)}"
+    )
+    request = urllib.request.Request(request_url)
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=settings.whatsapp_media_download_timeout_seconds,
+        ) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="replace")
+        return ProviderMediaResolution(
+            status="telegram_file_lookup_failed",
+            provider_name=provider_name,
+            error_message=f"Telegram file lookup failed: {exc.code} {error_body}",
+            audit_payload={"status": "telegram_file_lookup_failed", "http_status": exc.code},
+        )
+    except urllib.error.URLError as exc:
+        return ProviderMediaResolution(
+            status="telegram_file_lookup_failed",
+            provider_name=provider_name,
+            error_message=f"Telegram file lookup failed: {exc.reason}",
+            audit_payload={"status": "telegram_file_lookup_failed"},
+        )
+
+    if not payload.get("ok"):
+        return ProviderMediaResolution(
+            status="telegram_file_lookup_failed",
+            provider_name=provider_name,
+            error_message=f"Telegram file lookup was rejected: {payload}",
+            audit_payload={"status": "telegram_file_lookup_failed"},
+        )
+
+    result = payload.get("result") or {}
+    file_path = str(result.get("file_path") or "").strip()
+    if not file_path:
+        return ProviderMediaResolution(
+            status="telegram_file_path_missing",
+            provider_name=provider_name,
+            error_message="Telegram file lookup succeeded but did not return a file path.",
+            audit_payload={"status": "telegram_file_path_missing"},
+        )
+
+    media_url = f"https://api.telegram.org/file/bot{bot_token}/{file_path}"
+    return ProviderMediaResolution(
+        status="resolved",
+        media_url=media_url,
+        file_size=_int_or_none(result.get("file_size")),
+        provider_name=provider_name,
+        audit_payload={
+            "status": "resolved",
+            "file_path": file_path,
+            "file_size": result.get("file_size"),
+        },
     )
 
 

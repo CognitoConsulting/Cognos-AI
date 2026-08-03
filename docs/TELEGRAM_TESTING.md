@@ -15,13 +15,15 @@ Use Telegram to test:
 - project knowledgebase validation
 - progress/manpower/material parsing
 - concrete quantity calculations
+- image/proof capture
+- voice-note audit with transcript-ready assistant processing
 
-Do not treat Telegram as production-ready yet. The current bridge is for text testing only.
+Do not treat Telegram as production-ready yet. The current bridge is for pilot testing while WhatsApp access is pending.
 
 ## Current limitations
 
-- Telegram image/proof capture is not implemented yet
-- Telegram voice-note handling is not implemented yet
+- Telegram file download needs `TELEGRAM_BOT_TOKEN`
+- real voice transcription needs transcription settings and supported downloadable audio
 - Telegram webhook security hardening is still future work
 - WhatsApp remains the main production target
 
@@ -187,7 +189,29 @@ Expected behavior:
 - assistant asks for confirmation before saving
 - user replies `Yes`, `OK`, or `haan` to save
 
-## Step 8: Review results in the dashboard
+## Step 8: Test image/proof capture
+
+After mapping the Telegram chat, send a project photo/proof to the bot.
+
+If the user has exactly one active project, Cognos AI should:
+
+- store the image/proof against that project
+- link it to the most recent progress, manpower, or material entry when possible
+- show it in the Reports media/proof gallery
+
+If the user belongs to multiple active projects, Cognos AI should ask for the project name or code before saving the proof.
+
+## Step 9: Test voice notes
+
+Send a Telegram voice note to the bot.
+
+Current behavior:
+
+- the voice note is stored in the voice-note audit trail
+- if a transcript is supplied by a test payload or future provider, the transcript is processed like typed text
+- if transcription is not configured or the file cannot be downloaded, Cognos AI asks the user to type the update for now
+
+## Step 10: Review results in the dashboard
 
 Use these dashboard areas:
 
@@ -226,6 +250,18 @@ Add it to `.env` and restart:
 ```bash
 docker compose up --build
 ```
+
+### Image or voice file is logged but not downloaded
+
+For real Telegram files, the backend needs the bot token so it can ask Telegram for the temporary file URL.
+
+Check:
+
+```text
+TELEGRAM_BOT_TOKEN=<your-telegram-bot-token>
+```
+
+Then restart the backend.
 
 ### A duplicate mapping error appears
 

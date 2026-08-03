@@ -27,6 +27,14 @@ from app.services.assistant_saver import (
 )
 from app.services.assistant_validation import apply_knowledgebase_validation
 from app.services.assistant_workflow import build_conversation_decision
+from app.services.media_capture_workflow import (
+    capture_voice_note_if_possible,
+    persist_media_if_possible,
+    raw_provider_payload,
+    resolve_provider_media_if_possible,
+    save_inbound_media_if_possible,
+    save_pending_media_project_selection_reply,
+)
 from app.services.whatsapp_provider import (
     NormalizedInboundMessage,
     find_provider_account_for_inbound,
@@ -64,6 +72,11 @@ def process_inbound_text_channel_message(
         if provider_account
         else None
     )
+    provider_media_resolution = resolve_provider_media_if_possible(
+        normalized,
+        provider_account,
+    )
+    stored_media_result = persist_media_if_possible(normalized, company_id)
     processing_status = "received" if user else "unknown_user"
 
     message = WhatsAppMessage(
@@ -75,7 +88,11 @@ def process_inbound_text_channel_message(
         provider_name=normalized.provider_name,
         provider_message_id=normalized.provider_message_id,
         provider_account_id=normalized.provider_account_id,
-        raw_provider_payload=normalized.raw_payload,
+        raw_provider_payload=raw_provider_payload(
+            normalized,
+            provider_media_resolution,
+            stored_media_result,
+        ),
         processing_status=processing_status,
     )
     db.add(message)
@@ -114,6 +131,59 @@ def process_inbound_text_channel_message(
             message_id=message.id,
             processing_status=message.processing_status,
             detail="Inbound message stored, but the Telegram identity is not linked to a user.",
+        )
+
+    voice_result = capture_voice_note_if_possible(db, user, message, normalized)
+    if voice_result:
+        message.raw_provider_payload = {
+            **(message.raw_provider_payload or {}),
+            "_cognos_voice": voice_result["audit_payload"],
+        }
+        if not voice_result.get("transcript_text"):
+            return _finish_with_reply(
+                db=db,
+                message=message,
+                processing_status=voice_result["processing_status"],
+                reply_text=voice_result["reply_text"],
+                reason="assistant_voice_capture",
+                detail=voice_result["detail"],
+            )
+        message.message_text = voice_result["transcript_text"]
+
+    if not normalized.media_type:
+        media_project_result = save_pending_media_project_selection_reply(db, user, message)
+        if media_project_result:
+            return _finish_with_reply(
+                db=db,
+                message=message,
+                processing_status=media_project_result["processing_status"],
+                reply_text=media_project_result["reply_text"],
+                reason="assistant_media_project_selection",
+                detail=media_project_result["detail"],
+            )
+
+    media_result = save_inbound_media_if_possible(db, user, message, normalized)
+    if media_result:
+        return _finish_with_reply(
+            db=db,
+            message=message,
+            processing_status=media_result["processing_status"],
+            reply_text=media_result["reply_text"],
+            reason="assistant_media_capture",
+            detail=media_result["detail"],
+        )
+
+    if not message.message_text:
+        return _finish_with_reply(
+            db=db,
+            message=message,
+            processing_status="media_received",
+            reply_text=(
+                "I received the file, but I could not read a site update from it. "
+                "Please type the details you want me to record."
+            ),
+            reason="assistant_media_no_text",
+            detail="Inbound media message stored without text for assistant parsing.",
         )
 
     project_selection_result = save_project_selection_reply(

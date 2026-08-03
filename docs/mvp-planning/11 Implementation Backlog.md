@@ -463,7 +463,9 @@ Acceptance criteria:
 - Telegram assistant replies are logged
 - Telegram assistant replies can be sent when a bot token is configured
 - local polling script exists for development machines that do not have a public HTTPS webhook
-- Telegram media, voice, dashboard identity-mapping UI, and webhook security hardening remain future work
+- Telegram image/proof updates can be stored through the shared media/proof workflow
+- Telegram voice updates can be stored through the shared voice-note audit workflow, with provider/test-supplied transcripts processed as assistant text
+- Telegram webhook security hardening remains future work
 
 Dependencies:
 
