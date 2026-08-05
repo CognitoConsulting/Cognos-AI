@@ -17,7 +17,7 @@ python scripts/run_assistant_parser_regression.py
 Expected result:
 
 ```text
-Assistant parser regression: 8/8 passed
+Assistant parser regression: 12/12 passed
 ```
 
 This script does not change the database. It only checks the parser logic.
@@ -53,6 +53,9 @@ Current workflow smoke coverage:
 - material received save
 - material issued save
 - stock balance update after material movement
+- Telegram image/proof save
+- Telegram voice transcript workflow
+- admin cleanup controls for project assignment removal and user activation status
 
 ## Current test cases
 
@@ -61,6 +64,10 @@ Current workflow smoke coverage:
 | `Tower A slab casting 35 cum completed today` | Progress update for slab casting, 35 cum, Tower A | Ask for confirmation |
 | `chajja casting 2x2x.5 done at Tower A` | Non-standard/candidate activity, dimensions 2m x 2m x 0.5m, calculated 2 cum | Ask to resolve/confirm activity through knowledgebase flow |
 | `3 footings casting done at Tower A size 2x2x.5` | Progress update, 3 footings, calculated 6 cum | Ask for confirmation |
+| `Column casting 4 nos done at Tower A` | Progress update for 4 columns, but dimensions are missing | Ask only for dimensions |
+| `4 columns cast at Tower A L=0.3 B=0.45 H=3` | Progress update for 4 columns with calculated concrete volume | Ask for confirmation |
+| `2 walls casting done at Tower A length 4m height 3m thickness .15m` | Progress update for 2 walls with calculated concrete volume | Ask for confirmation |
+| `Tower A floor tiling 50 sq m completed` | Master DPR activity label and UOM alias | Ask for confirmation |
 | `Tower A plaster done 50` | Progress update for plastering, quantity 50, missing unit | Ask only for unit |
 | `15 masons and 8 helpers at Tower B today` | Manpower update, 15 masons and 8 helpers, Tower B | Ask for confirmation |
 | `Received 50 bags cement from Ultratech` | Material received, cement, 50 bags | Ask for confirmation |
@@ -73,6 +80,9 @@ Current workflow smoke coverage:
 - “Casting” and “pouring” should be treated as concrete-related work where relevant.
 - If a user gives number of footings/columns/walls plus dimensions, the system should calculate concrete volume.
 - If a user gives only a count without dimensions for concrete work, the assistant should ask for dimensions.
+- Wall-style dimensions may be supplied as length, height, and thickness.
+- Column-style dimensions may be supplied as short labels such as `L`, `B`, and `H`.
+- Standard activity labels from the DPR master, such as `floor tiling`, should work even if they are not repeated as synonyms.
 - Plural manpower words matter. `masons` and `helpers` should work, not only `mason` and `helper`.
 - Non-standard project terms such as `chajja` may need project knowledgebase validation before final saving.
 

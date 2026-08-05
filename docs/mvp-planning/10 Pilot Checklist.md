@@ -1,5 +1,7 @@
 # 10 Pilot Checklist
 
+For the operational pilot setup sequence, use `docs/PILOT_SETUP.md` first and then run `docs/PILOT_READINESS.md`.
+
 ## Product readiness
 
 - [ ] Company can be created.

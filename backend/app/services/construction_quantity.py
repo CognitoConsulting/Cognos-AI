@@ -123,15 +123,8 @@ def extract_dimensions_m(text: str | None) -> dict[str, Decimal] | None:
             "height": _to_meters(dimension_match.group(5), third_unit or default_unit),
         }
 
-    labelled_values = {
-        label: _extract_labelled_dimension(lowered, labels)
-        for label, labels in {
-            "length": {"length", "len", "l"},
-            "width": {"width", "breadth", "b", "w"},
-            "height": {"height", "depth", "thickness", "thk", "h", "d"},
-        }.items()
-    }
-    if all(labelled_values.values()):
+    labelled_values = _extract_labelled_dimensions(lowered)
+    if labelled_values:
         return labelled_values
 
     return None
@@ -218,6 +211,35 @@ def _extract_labelled_dimension(lowered: str, labels: set[str]) -> Decimal | Non
     if not match:
         return None
     return _to_meters(match.group(1), _normalize_dimension_unit(match.group(2)) or "m")
+
+
+def _extract_labelled_dimensions(lowered: str) -> dict[str, Decimal] | None:
+    values = {
+        "length": _extract_labelled_dimension(lowered, {"length", "len", "l"}),
+        "width": _extract_labelled_dimension(lowered, {"width", "breadth", "b", "w"}),
+        "height": _extract_labelled_dimension(lowered, {"height", "h"}),
+        "depth": _extract_labelled_dimension(lowered, {"depth", "d"}),
+        "thickness": _extract_labelled_dimension(lowered, {"thickness", "thk", "thick"}),
+    }
+
+    length = values["length"]
+    width = values["width"]
+    height = values["height"] or values["depth"]
+    thickness = values["thickness"]
+
+    if length and width and height:
+        return {"length": length, "width": width, "height": height}
+
+    if length and width and thickness:
+        return {"length": length, "width": width, "height": thickness}
+
+    if length and height and thickness:
+        return {"length": length, "width": thickness, "height": height}
+
+    if length and width and values["depth"]:
+        return {"length": length, "width": width, "height": values["depth"]}
+
+    return None
 
 
 def _parse_count(value: str) -> Decimal:

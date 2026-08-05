@@ -55,6 +55,10 @@ Pilot readiness checks:
 
 - `docs/PILOT_READINESS.md`
 
+Pilot setup pack:
+
+- `docs/PILOT_SETUP.md`
+
 GitHub pull request checks:
 
 - backend compile and assistant parser regression
@@ -75,6 +79,7 @@ Current foundation includes:
 - first rule-based assistant parser foundation
 - first construction-aware assistant response foundation with cleaner confirmation and missing-detail prompts
 - first assistant parser regression test pack for preserving field-language learnings
+- assistant parser tuning for master DPR activity labels, concrete count/dimension follow-ups, and labelled wall/column volume calculations
 - first assistant workflow smoke test covering message confirmation, saved reporting records, and material stock update
 - first GitHub Actions CI workflow for backend, frontend, parser regression, and assistant workflow smoke checks
 - assistant confirmation/missing-information conversation state foundation
