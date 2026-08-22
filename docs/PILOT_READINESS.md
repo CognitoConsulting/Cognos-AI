@@ -4,6 +4,8 @@ This runbook explains how to check whether a company/project is ready for a real
 
 The goal is simple: before testing with site users, confirm that the basic setup is not broken.
 
+Use this after completing the setup steps in `docs/PILOT_SETUP.md`.
+
 ## What the readiness check covers
 
 The checker verifies:

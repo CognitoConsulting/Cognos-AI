@@ -269,6 +269,16 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
         work_item_type = activity_candidate
         work_item_count = _extract_candidate_work_item_count(lowered, activity_candidate) or 1
         is_candidate_concrete_work_item = True
+    if work_item_type and work_item_count is None and unit == "nos" and quantity is not None:
+        work_item_count = quantity
+    if (
+        work_item_type
+        and work_item_count is not None
+        and is_concrete_progress
+        and (unit == "walls" or (unit == "m" and dimensions_m))
+    ):
+        quantity = float(work_item_count)
+        unit = "nos"
     concrete_calculation = calculate_concrete_volume(
         work_item_type=work_item_type,
         work_item_count=work_item_count,
@@ -277,7 +287,13 @@ def _parse_progress(text: str, lowered: str, language: str) -> ParsedAssistantMe
 
     if work_item_type and is_concrete_progress and not is_candidate_concrete_work_item:
         activity = activity or f"{work_item_type} casting"
-        if activity == "concreting":
+        if activity in {
+            "beam works",
+            "column works",
+            "concrete wall",
+            "concreting",
+            "foundation works",
+        }:
             activity = f"{work_item_type} casting"
         if work_item_count is not None and (quantity is None or not unit):
             quantity = float(work_item_count)

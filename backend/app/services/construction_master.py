@@ -6,10 +6,10 @@ import re
 MASTER_UNIT_ALIASES = {
     "sqm": {"sqm", "sq m", "sq. m", "square meter", "square meters", "square metre", "square metres", "m2", "m²"},
     "sqft": {"sqft", "sq ft", "sft", "square feet", "square foot", "ft2", "ft²"},
-    "cum": {"cum", "m3", "m³", "cubic m", "cubic meter", "cubic meters", "cubic metre", "cubic metres", "cu.m"},
+    "cum": {"cum", "cu m", "m3", "m³", "cubic m", "cubic meter", "cubic meters", "cubic metre", "cubic metres", "cu.m"},
     "nos": {"nos", "no", "no.", "number", "numbers", "unit", "units", "pcs", "pc", "pieces", "piece", "ea"},
     "m": {"m", "meter", "meters", "metre", "metres", "mt"},
-    "lm": {"lm", "lineal meter", "lineal meters", "linear meter", "linear meters", "running meter", "running meters", "rm"},
+    "lm": {"lm", "lineal meter", "lineal meters", "linear meter", "linear meters", "running meter", "running meters", "running m", "rm", "rmt"},
     "ton": {"ton", "tons", "tonne", "tonnes", "t", "mt"},
     "kg": {"kg", "kgs", "kilogram", "kilograms"},
     "day": {"day", "days", "man-day", "man-days", "md"},
@@ -106,7 +106,8 @@ def merge_alias_maps(*maps: dict[str, set[str]]) -> dict[str, set[str]]:
     for alias_map in maps:
         for canonical, aliases in alias_map.items():
             normalized_canonical = _normalize_text(canonical)
-            merged.setdefault(normalized_canonical, set()).update(
+            merged.setdefault(normalized_canonical, set()).add(normalized_canonical)
+            merged[normalized_canonical].update(
                 _normalize_text(alias) for alias in aliases if _normalize_text(alias)
             )
     return merged

@@ -498,6 +498,7 @@ Acceptance criteria:
 - parser treats casting/pouring as concrete work where relevant
 - parser extracts footing, column, wall, beam, and slab counts where possible
 - parser asks for dimensions when concrete item count is known but volume cannot be calculated
+- parser supports compact and labelled concrete dimensions such as `2x2x.5`, `L=0.3 B=0.45 H=3`, and wall length/height/thickness inputs
 - backend stores calculated concrete volume and calculation inputs when dimensions are available
 - parser asks only for missing information
 - first parser output is stored separately from raw WhatsApp messages for audit and review
@@ -1085,6 +1086,7 @@ Acceptance criteria:
 - sample knowledgebase templates can be uploaded
 - test WhatsApp numbers can be configured
 - repeatable demo seed script creates realistic dashboard data for testing and demos
+- pilot setup pack explains company, project, user, knowledgebase, chat, summary, and controlled test-message setup
 - pilot readiness checker validates company, project, users, assignments, provider setup, knowledgebase, and daily summary basics before field testing
 
 Dependencies:
